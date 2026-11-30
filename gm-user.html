@@ -854,13 +854,8 @@ function drawAim() {
   if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
   const g = c.getContext('2d'), vr = videoRect(), P = ([x, y]) => [vr.ox + x * vr.k, vr.oy + y * vr.k];
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-  if (aim.marks) {   // a green dot on each marker it found (no outline between them: it looked like a guide box, 2026-11-29)
-    for (const q of aim.found || []) {
-      const [x, y] = P(aim.marks[q]);
-      g.beginPath(); g.arc(x, y, 6, 0, 7); g.fillStyle = 'rgba(0,0,0,0.45)'; g.fill();
-      g.beginPath(); g.arc(x, y, 5, 0, 7); g.fillStyle = '#22b573'; g.fill();
-    }
-  }
+  // nothing drawn on the markers (no outline, no dots, 2026-11-30): the crosshair and the tips under the picture
+  // (aimHint: step back, move left / right ...) are the only guide
   if (aim.cross) {
     const [x, y] = P(aim.cross), col = aim.uid ? '#22b573' : '#ffffff';
     g.beginPath(); g.arc(x, y, 14, 0, 7);
