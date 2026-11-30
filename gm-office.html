@@ -697,7 +697,7 @@ for (const [l, r, role, preL, preR] of [[14, 18, 'intern', 'co-op', 'intern'], [
 // right wall desk: three buyers squeezed in, three monitors (top 2342, middle 2155, bottom 2210)
 [[10, 'buyer-14'], [12, 'buyer-12'], [14, 'buyer-13']].forEach(([y, code]) => deskSeats.push(addSeat(45, y, 'right', 'desk', { role: 'buyer', code })));
 // bar table: 2 stools, each with a monitor; the top one is a real work station, the second sits unused
-deskSeats.push(addSeat(46, 20, 'right', 'desk', { chair: '#3e3833', stool: true, role: 'buyer', code: 'bar-1' }));   // bar work station: a buyer (2679)
+deskSeats.push(addSeat(46, 20, 'right', 'desk', { chair: '#3e3833', stool: true, role: 'buyer', code: 'bar-1' }));   // bar work station: a buyer (nobody regular since 2679 moved to buyer-7)
 addSeat(46, 22, 'right', 'desk', { chair: '#3e3833', stool: true });
 // Side seats at a widened work island sit back from it: the desk's extra width on that side + 2 px
 for (const s of SEATS) {
@@ -921,7 +921,7 @@ const KNOWN = {
   'co-op-1': [{ uid: 2425, look: { hair: '#1a1a24', skin: 3, shirt: '#8f2a2e', pants: '#2f3a5c', style: 'long' } }],   // black hair, dark red shirt
   'co-op-2': [{ uid: 2212, look: { hair: '#2a1a14', skin: 2, shirt: '#d9453b', pants: '#2f3a5c', style: 'long' } }],   // tanned, dark hair, red shirt
   'co-op-3': [{ uid: 2355, look: { hair: '#1a1a24', skin: 0, shirt: '#f3ecdf', pants: '#3a3f55', style: 'short' } }],   // black hair, white shirt
-  'bar-1': [{ uid: 2679, look: { hair: '#2a1a14', skin: 2, shirt: '#5b6a95', pants: '#2a2238', style: 'short', goatee: true } }],
+  'buyer-7': [{ uid: 2679, look: { hair: '#2a1a14', skin: 2, shirt: '#5b6a95', pants: '#2a2238', style: 'short', goatee: true } }],
 };
 // Extra buttons on gm-user.html beyond walk / sit / talk, by user id. Only these ids get them (2026-10-07: nobody
 // else until their actions are defined). The page sends { t: 'act', a: id }; the leading screen plays it (doAction_).
@@ -936,7 +936,7 @@ const ACTIONS = {
 // 81002NN = the poodles. The phone shows the name: from the feed when it has one (the poodles' real names are
 // there, under these ids), else the name here; desks are role + seat number. Looks can't be changed. Real people's names (anyone with a user id) are never in this file: gm-user.html
 // gets them from the feed (the sheet's Office Folks tab, 2026-11-29).
-const CHAR_NAMES = { hr: 'HR' };   // the CFO / COO / CEO have made-up user ids now (0001-0003, see KNOWN): their names come from the feed
+const CHAR_NAMES = { hr: 'HR', 'bar-1': 'Bar buyer' };   // labels, not people's names ('bar-1' would read Buyer#1, like the island's buyer-1)   // the CFO / COO / CEO have made-up user ids now (0001-0003, see KNOWN): their names come from the feed
 const CHAR_TAG = { am: 'AM', intern: 'Intern', buyer: 'Buyer' };
 const CHARS = {};
 deskSeats.forEach((st, i) => {
