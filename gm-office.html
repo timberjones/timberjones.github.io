@@ -3804,8 +3804,8 @@ function step(dt) {
   if (syncMode === 'follow') followStep_(dt);   // another screen runs the office; we show what it sends
   else {
     for (const c of cos) if (!(c.w && c.w.ctl)) c.tick();
-    for (const w of workers) if (w.ctl) { drive_(w, dt); cfoWatch_(w); }
-    for (const e of BEASTS_()) if (e.ctl) { drive_(e, dt); if (e === janitor) e.mopping = !e.ctl.q.length && !e.ctl.enter && e.px >= 6 * C8; }   // animals (and the janitor) someone's driving (gm-user.html); he mops wherever he stops
+    for (const w of workers) if (w.ctl) { drive_(w, driveDt); cfoWatch_(w); }
+    for (const e of BEASTS_()) if (e.ctl) { drive_(e, driveDt); if (e === janitor) e.mopping = !e.ctl.q.length && !e.ctl.enter && e.px >= 6 * C8; }   // animals (and the janitor) someone's driving (gm-user.html); he mops wherever he stops
     for (const w of workers) placeWatch_(w);
     janitorStep_(dt);
   }
@@ -3975,24 +3975,31 @@ function drive_(w, dt) {
     return;
   }
   c.idle = 0;
-  const [nx, ny, seat] = c.q[0];
   if (w.seated) standUp(w);
   // behind the phone: catch up gently, faster only when well behind. One cell waiting is normal (a held direction
   // sends the next step a little early, so walking never stops between cells): that doesn't count as behind.
   const lag = c.q.length - c.walkIn;
-  const gx = nx * C8, gy = ny * C8, dx = gx - w.px, dy = gy - w.py, st = MANUAL_WALK * (lag > 4 ? 2 : lag > 2 ? 1.2 : 1) * dt;
+  let st = MANUAL_WALK * (lag > 4 ? 2 : lag > 2 ? 1.3 : 1) * dt;   // this frame's distance, in art px
   w.pose = 'walk'; w.walkT += dt;
-  if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) w.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-  if (Math.abs(dx) + Math.abs(dy) <= st) {
-    w.px = gx; w.py = gy; w.tx = nx; w.ty = ny; c.q.shift();
-    if (c.walkIn > 0) c.walkIn--;
-    if (seat && !c.q.length) {
-      if (!seat.occ) sit(w, seat);
-      else { w.pose = 'stand'; c.dir = seat.face; }
+  // spend it across as many queued cells as it reaches: on a slow TV (one frame ~ one cell) it used to stop at each
+  // cell and drop the rest of the frame's distance, so it could never catch up with the phone
+  while (st > 0 && c.q.length) {
+    const [nx, ny, seat] = c.q[0], gx = nx * C8, gy = ny * C8, dx = gx - w.px, dy = gy - w.py;
+    if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) w.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    const d = Math.abs(dx) + Math.abs(dy);
+    if (d <= st) {
+      st -= d;
+      w.px = gx; w.py = gy; w.tx = nx; w.ty = ny; c.q.shift();
+      if (c.walkIn > 0) c.walkIn--;
+      if (seat && !c.q.length) {
+        if (!seat.occ) sit(w, seat);
+        else { w.pose = 'stand'; c.dir = seat.face; }
+      }
+    } else {
+      w.px += Math.sign(dx) * Math.min(st, Math.abs(dx));
+      w.py += Math.sign(dy) * Math.min(st, Math.abs(dy));
+      st = 0;
     }
-  } else {
-    w.px += Math.sign(dx) * Math.min(st, Math.abs(dx));
-    w.py += Math.sign(dy) * Math.min(st, Math.abs(dy));
   }
 }
 
@@ -4534,7 +4541,10 @@ function frame(now) {
   // some slack: a frame a hair early (vsync jitter) still counts, else every other one is skipped and motion stutters
   if (now < dueAt - 4) return;
   dueAt = now - dueAt > 250 ? now + STEP * 1000 : dueAt + STEP * 1000;   // fell far behind (a stall): start the schedule again
-  const s = Math.min(acc, 0.12); acc = 0;
+  // the office steps at most 0.12 s a frame (no big jumps after a stall), but driven characters get the real time
+  // (up to 0.5 s): a slow TV (150-230 ms frames) lost 20-50% of it, so they walked slower than the phone, fell up to
+  // 6-7 cells behind and kept walking ~2 s after the button was let go
+  const s = Math.min(acc, 0.12); driveDt = Math.min(acc, 0.5); acc = 0;
   try {
     const t0 = performance.now();
     step(s); render(); okAt = window.gmAlive = Date.now();   // gmAlive: the frame page's watchdog reads it
@@ -4546,7 +4556,7 @@ function frame(now) {
     if (window.console && Date.now() - warnedAt > 5000) { warnedAt = Date.now(); console.warn('frame failed', e); }
   }
 }
-let okAt = Date.now(), warnedAt = 0, healing = false;
+let okAt = Date.now(), warnedAt = 0, healing = false, driveDt = 1 / FPS;
 // ?debug=1: frames per second and ms per frame in the corner (to see how a TV copes; IS_TV = 30 fps target)
 const DEBUG = params.get('debug') === '1';
 const dbg = { n: 0, ms: 0, t: 0, fps: 0, avg: 0, worst: 0, w: 0 };
