@@ -751,7 +751,7 @@ function aimSend(m) { try { if (aim.ws && aim.ws.readyState === 1) aim.ws.send(J
 async function openAim() {
   $('aim').classList.remove('hidden'); $('aimTake').disabled = true; $('aimTake').textContent = 'Take control';
   $('aimMsg').textContent = 'Starting the camera…';
-  Object.assign(aim, { on: true, marks: null, H: null, uid: null, cross: null, sent: null });
+  Object.assign(aim, { on: true, marks: null, H: null, uid: null, cross: null, sent: null, hint: undefined, hintNext: undefined, hintN: 0 });
   try {
     aim.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
   } catch (e) { $('aimMsg').textContent = 'Could not open the camera. Allow camera access for this page, or type the id instead.'; return; }
@@ -804,24 +804,62 @@ function aimTick() {
   else if (performance.now() - aim.marksAt > 1200) aim.marks = null;   // keep the last find for a moment (a blurry frame)
   if (!aim.cross) aim.cross = [vw / 2, vh / 2];
   aim.H = aim.marks ? homography(aim.marks.slice(0, 4), AIM_MARKS.slice(0, 4)) : null;   // any 4 of them fix it (they're all on one fit)
-  if (!aim.H) { if (aim.uid) setPicked(null); $('aimMsg').textContent = 'Fill the picture with the TV (all of it). Looking for the 4 square rugs…'; }
+  const hint = steadyHint(aimHint(!!aim.marks, vw, vh));   // (a fit held through a blurry frame counts)
+  if (!aim.H) { if (aim.uid) setPicked(null); $('aimMsg').textContent = hint || 'Fill the picture with the TV (all of it). Looking for the 4 square rugs…'; }
   else {
     const [ox, oy] = applyH(aim.H, aim.cross[0], aim.cross[1]), now = performance.now();
     const moved = !aim.sent || Math.hypot(ox - aim.sent[0], oy - aim.sent[1]) > 1.5;
     if ((moved && now - aim.sentAt > 250) || now - aim.sentAt > 1500) { aim.sent = [ox, oy]; aim.sentAt = now; aimSend({ t: 'pick', x: ox, y: oy, tight: (aim.found || []).length < 4 }); }   // only 3 markers: the fit's rougher, so only someone right under the crosshair
-    if (!aim.uid) $('aimMsg').textContent = 'Found the TV. Move the crosshair onto someone.';
+    if (!aim.uid) $('aimMsg').textContent = 'Found the TV. Move the crosshair onto someone.' + (hint ? ' ' + hint : '');
   }
   drawAim();
+}
+// A tip for a better view of the 4 rugs (step back, move left / right, tilt, step closer), or '' when the view is fine.
+// found: this frame's fit worked; aim.marks then has every marker in the picture (found or worked out), and the
+// worked-out ones that fall outside the picture say which way the TV runs off. No fit: the squares it did see.
+function aimHint(found, vw, vh) {
+  const RUGS = [0, 1, 2, 3];   // the 4 corner markers (two rugs, the conference laptop, the lunch-table inlay)
+  if (found && aim.marks) {
+    const pts = RUGS.map(q => aim.marks[q]), xs = pts.map(p => p[0] / vw), ys = pts.map(p => p[1] / vh), m = 0.02;
+    const L = Math.min(...xs) < -m, R = Math.max(...xs) > 1 + m, T = Math.min(...ys) < -m, B = Math.max(...ys) > 1 + m;
+    if ((L && R) || (T && B) || ((L || R) && (T || B))) return 'Step back a little so the whole TV fits.';
+    if (L) return 'Move the phone a little to the left.';
+    if (R) return 'Move the phone a little to the right.';
+    if (T) return 'Tilt the phone up a little.';
+    if (B) return 'Tilt the phone down a little.';
+    if (Math.max(...xs) - Math.min(...xs) < 0.35) return 'Step closer to the TV.';
+    return '';
+  }
+  const S = findMarks.seen || [];
+  if (!S.length) return 'Point the camera at the TV so the whole screen is in the picture.';
+  const mods = S.map(s => s[2]).sort((a, b) => a - b), mod = mods[mods.length >> 1];
+  if (mod < 2.5) return 'Step closer to the TV.';   // the rugs' squares are too small to read
+  if (S.length <= 2) {   // only some rugs: the rest are probably past the edge they're near
+    const cx = S.reduce((a, s) => a + s[0], 0) / S.length, cy = S.reduce((a, s) => a + s[1], 0) / S.length;
+    if (cx > 0.68) return 'Move the phone a little to the right.';
+    if (cx < 0.32) return 'Move the phone a little to the left.';
+    if (cy < 0.3) return 'Tilt the phone up a little.';
+    if (cy > 0.7) return 'Tilt the phone down a little.';
+    return 'Step back a little so the whole TV fits.';
+  }
+  return 'Hold the phone steady, facing the TV straight on.';
+}
+function steadyHint(h) {   // a new tip only once it's held for 3 frames (~0.4 s), so the text doesn't flicker
+  if (h === aim.hintNext) aim.hintN = (aim.hintN || 0) + 1; else { aim.hintNext = h; aim.hintN = 1; }
+  if (aim.hintN >= 3 || aim.hint === undefined) aim.hint = h;
+  return aim.hint;
 }
 function drawAim() {
   const c = $('aimCanvas'), dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
   if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
   const g = c.getContext('2d'), vr = videoRect(), P = ([x, y]) => [vr.ox + x * vr.k, vr.oy + y * vr.k];
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-  if (aim.marks) {   // the TV outline through the 4 squares (TL, TR, BR, BL)
-    g.strokeStyle = '#22b573'; g.lineWidth = 2; g.beginPath();
-    [0, 1, 3, 2, 0].forEach((i, n) => { const [x, y] = P(aim.marks[i]); if (n) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke();
-    g.fillStyle = '#22b573'; for (const q of aim.found || []) { const [x, y] = P(aim.marks[q]); g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); }   // the markers it found
+  if (aim.marks) {   // a green dot on each marker it found (no outline between them: it looked like a guide box, 2026-11-29)
+    for (const q of aim.found || []) {
+      const [x, y] = P(aim.marks[q]);
+      g.beginPath(); g.arc(x, y, 6, 0, 7); g.fillStyle = 'rgba(0,0,0,0.45)'; g.fill();
+      g.beginPath(); g.arc(x, y, 5, 0, 7); g.fillStyle = '#22b573'; g.fill();
+    }
   }
   if (aim.cross) {
     const [x, y] = P(aim.cross), col = aim.uid ? '#22b573' : '#ffffff';
@@ -896,6 +934,7 @@ function findMarks(img, w, h) {
   // 4 or more), and keep the fit with the most markers. Nothing fits well enough = nothing found (better than picking
   // the wrong person). Returns where every marker is in the picture (found or worked out), and which were found.
   const C = cl.filter(c => c.n >= 3).sort((a, b) => b.n - a.n).slice(0, 10);
+  findMarks.seen = C.map(c => [c.x / w, c.y / h, c.m]);   // the squares it saw (0-1 across / down, module px): for aimHint
   if (C.length < 3) return null;
   const M = AIM_MARKS, NM = M.length;
   const det3 = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
