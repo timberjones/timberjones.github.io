@@ -7,13 +7,6 @@
 <style>
   html, body { margin: 0; height: 100%; background: #0a0e2a; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; image-rendering: crisp-edges; }
-  /* the weather window in the grey space left of the building (see layoutCams_) */
-  .cam { position: fixed; z-index: 2; overflow: hidden; background: #2a2622; border: 4px solid #efe6d6; border-radius: 12px; box-shadow: 0 3px 14px rgba(0,0,0,0.4); pointer-events: none; display: none; box-sizing: border-box; }
-  .cam video { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.16); transform-origin: 85% 90%; }   /* crops the camera's date stamp (top-left) out of view */
-  .cam em { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: #d8cfc0; font: 13px system-ui, "Segoe UI", sans-serif; font-style: normal; }
-  .cam.off video { visibility: hidden; } .cam.off em { display: flex; }
-  .camcap { position: fixed; z-index: 2; text-align: center; color: #f3ecdf; font: 600 15px/1.3 system-ui, "Segoe UI", sans-serif; text-shadow: 0 1px 3px rgba(0,0,0,0.5); pointer-events: none; display: none; }
-  .camcredit { position: fixed; z-index: 2; text-align: center; color: #c9ced8; font: 9px/1.2 system-ui, "Segoe UI", sans-serif; opacity: 0.55; pointer-events: none; display: none; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -85,7 +78,6 @@
     ?xmas=1         the Christmas tree in the bottom-right corner, any day (December only otherwise; ?xmas=0 = never)
     ?gifts=8        that many presents under the tree, 0-16 (otherwise 1 on Dec 1, growing to 16 by Dec 25)
     ?reindeer=1     the red-nosed Christmas reindeer comes in now (December only otherwise, once an hour; ?reindeer=0 = never)
-    ?cams=0         no weather window on the left (it shows when there's room; the building then sits further right)
     ?elf=1          an elf brings the big present now (otherwise with the tree, weekdays 9-5, every 5-15 min; ?elf=0 = never)
   Keys: N night, D day, C real clock, W cycle weather, B say a one-liner now, F fullscreen
 
@@ -3664,9 +3656,6 @@ function resize() {
   scale = params.has('scale') ? parseFloat(params.get('scale')) : fit < 1 ? fit : (Math.floor(fit) / fit >= 0.85 ? Math.floor(fit) : fit);
   VW = Math.ceil(cv.width / scale); VH = Math.ceil(cv.height / scale);
   OX = Math.floor((VW - GX * C8) / 2); OY = Math.floor((VH - GY * C8) / 2) + 10;
-  // with the weather window showing, the building moves right (a thin strip of grey left on its right, which had
-  // nothing useful) so the window gets the room on the left; centred as before when it doesn't fit
-  if (CAMS_ON) { const ox = Math.max(OX, VW - GX * C8 - 14); if (camFit_(ox).show) OX = ox; }
   // The scene renders at 2x (HD sprites with rims, half-pixel motion; ?hd=0 for 1x) and is scaled up with
   // square pixels. ?smooth=1 adds a GPU Scale2x pass on the final upscale (rounder corners).
   epxOn = SMOOTH && scale >= 2 && setupEpx_(Math.round(VW * scale), Math.round(VH * scale));
@@ -3677,63 +3666,6 @@ function resize() {
   const vw = view.width, vh = view.height, cx = vw / 2, cy = vh / 2;   // the vignette is drawn on the scene (see render)
   vig = vctx.createRadialGradient(cx, cy, Math.min(vw, vh) * 0.35, cx, cy, Math.max(vw, vh) * 0.7);
   vig.addColorStop(0, 'rgba(10,8,30,0)'); vig.addColorStop(1, 'rgba(10,8,30,0.35)');
-  layoutCams_();   // the weather window follows the building's position
-}
-// ---------------------------------------------------------------- the weather window (the grey space left of the building)
-// "How's the weather outside?": one outdoor camera near the office (Québec 511, Route 136 west of av. Atwater), framed
-// like a picture window in the empty grey area left of the building, since the office has no good window to look out
-// of (2026-11-30). It's the camera's latest short clip (~5 s mp4; 511 makes a new one every 2-4 min), looping, fetched
-// again every 3 min. Cropped a little so the camera's date / time stamp (top-left corner) is out of view: an outdoor
-// view, not a traffic feed (three stacked feeds looked like security cameras). A plain <video> over the canvas, so the
-// frame loop doesn't pay for it. Data: Ministère des Transports et de la Mobilité durable, CC-BY 4.0 (Données Québec,
-// credit under it). ?cams=0 turns it off.
-const CAMS_ON = params.get('cams') !== '0', CAM_ID = 3811, CAM_ASPECT = 352 / 240, CAM_EVERY_MS = 3 * 60 * 1000;
-const camUrl_ = () => 'https://www.quebec511.info/Carte/Fenetres/camera.ashx?id=' + CAM_ID + '&format=mp4&t=' + Math.floor(Date.now() / 60000);   // t: a new address each minute (no stale cached clip)
-let cam = null, camShown = false;
-function camSetup_() {
-  const box = document.createElement('div'), v = document.createElement('video'), off = document.createElement('em');
-  const cap = document.createElement('div'), credit = document.createElement('div');
-  box.className = 'cam'; off.textContent = 'The view is taking a break';
-  cap.className = 'camcap'; cap.textContent = "How's the weather outside?";
-  credit.className = 'camcredit'; credit.textContent = 'Camera: Québec 511 (MTMD) · CC-BY 4.0';
-  v.muted = true; v.loop = true; v.setAttribute('muted', ''); v.setAttribute('loop', ''); v.setAttribute('playsinline', ''); v.preload = 'auto';
-  v.addEventListener('error', () => box.classList.add('off'));
-  v.addEventListener('loadeddata', () => { box.classList.remove('off'); camStamp_(); camPlay_(); });
-  box.appendChild(v); box.appendChild(off);
-  for (const el of [box, cap, credit]) document.body.appendChild(el);
-  cam = { box, v, cap, credit };
-  camRefresh_();
-  setInterval(() => { if (!document.hidden && camShown) camRefresh_(); }, CAM_EVERY_MS);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) v.pause(); else camPlay_(); });
-}
-function camRefresh_() { cam.v.src = camUrl_(); cam.v.load(); }
-// When the clip we're showing arrived (office time). The clip's own time is burned into its picture, which a page can't
-// read from another site's video, and 511 sends no time we're allowed to read (no CORS); it makes a new clip every
-// 2-4 min and we fetch every 3, so the clip is at most a few minutes older than this.
-function camStamp_() {
-  let t = '';
-  try { t = new Date().toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).replace(' AM', ' am').replace(' PM', ' pm'); } catch (e) {}
-  cam.credit.textContent = 'Camera: Québec 511 (MTMD) · CC-BY 4.0' + (t ? ' · updated ' + t : '');
-}
-function camPlay_() { if (!cam || !camShown || document.hidden) return; const p = cam.v.play(); if (p && p.catch) p.catch(() => {}); }
-function camFit_(ox) {   // where the window goes for the building at ox (art px): size and position in CSS px
-  const cs = scale / (window.devicePixelRatio || 1);   // CSS px per art px
-  const areaW = (ox + 45) * cs, top = Math.max(6, (OY - 22) * cs), bottom = (OY + HALL_Y0 - 10) * cs, below = 40;   // below: the caption and credit
-  const w = Math.min(areaW - 28, 150 * cs, (bottom - top - below) * CAM_ASPECT), h = w / CAM_ASPECT;
-  return { show: w >= 160, w, h, x: (areaW - w) / 2, y: top + (bottom - top - h - below) * 0.4 };
-}
-function layoutCams_() {
-  if (!CAMS_ON) return;
-  if (!cam) camSetup_();
-  const { show, w, h, x, y } = camFit_(OX);
-  for (const el of [cam.box, cam.cap, cam.credit]) el.style.display = show ? 'block' : 'none';
-  if (show) {
-    Object.assign(cam.box.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
-    Object.assign(cam.cap.style, { left: x + 'px', top: (y + h + 10) + 'px', width: w + 'px' });
-    Object.assign(cam.credit.style, { left: x + 'px', top: (y + h + 32) + 'px', width: w + 'px' });
-  }
-  const was = camShown; camShown = show;
-  if (show && !was) camPlay_(); else if (!show) cam.v.pause();
 }
 let STATIC = [];
 function buildDrawables() {
