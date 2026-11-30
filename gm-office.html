@@ -95,6 +95,9 @@ const TZ = params.get('tz') || 'America/Toronto';
 const LOFI = params.get('lofi') !== '0';
 // 60 fps for smooth half-pixel motion; TV browsers (weak CPUs) get 24 by default (was 30, 2026-11-27). ?fps= overrides either way.
 const IS_TV = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|NetCast|HbbTV|BRAVIA|AFT[A-Z]|CrKey|Roku|Viera|Philips|Hisense|VIDAA/i.test(navigator.userAgent || '');
+// The office TV runs the office for every other screen (see setRole_). A TV browser is spotted by its User-Agent;
+// ?tv=1 marks any screen as the office TV (if the TV's browser isn't spotted), ?tv=0 never.
+const TV_SCREEN = params.has('tv') ? params.get('tv') === '1' : IS_TV;
 try { localStorage.removeItem('gmo-perf'); } catch (e) {}   // left by a short-lived lag guard (Nov 2026); start clean
 const FPS = Math.max(15, Math.min(60, parseInt(params.get('fps')) || (IS_TV ? 24 : 60)));
 const C8 = 8, GX = 48, GY = 28;          // 8px grid cells; x 0-5 is the entrance corridor, x 6-47 the office
@@ -3974,8 +3977,10 @@ function drive_(w, dt) {
   c.idle = 0;
   const [nx, ny, seat] = c.q[0];
   if (w.seated) standUp(w);
-  const lag = c.q.length - c.walkIn;   // behind the phone: catch up gently, faster only when well behind
-  const gx = nx * C8, gy = ny * C8, dx = gx - w.px, dy = gy - w.py, st = MANUAL_WALK * (lag > 3 ? 2 : lag > 1 ? 1.2 : 1) * dt;
+  // behind the phone: catch up gently, faster only when well behind. One cell waiting is normal (a held direction
+  // sends the next step a little early, so walking never stops between cells): that doesn't count as behind.
+  const lag = c.q.length - c.walkIn;
+  const gx = nx * C8, gy = ny * C8, dx = gx - w.px, dy = gy - w.py, st = MANUAL_WALK * (lag > 4 ? 2 : lag > 2 ? 1.2 : 1) * dt;
   w.pose = 'walk'; w.walkT += dt;
   if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) w.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
   if (Math.abs(dx) + Math.abs(dy) <= st) {
@@ -3996,7 +4001,10 @@ const relay = { ws: null, ok: false, wait: 1000 };
 function relayConnect_() {
   if (!RELAY_URL || typeof WebSocket === 'undefined' || relay.ws) return;
   let ws;
-  try { ws = new WebSocket(RELAY_URL + (RELAY_URL.includes('?') ? '&' : '?') + 'sync=1&v=2'); } catch (e) { return; }   // sync=1: we can lead or follow; v=2: we understand trivia messages
+  // sync=1: we can lead or follow; v=2: we understand trivia messages; tv=1: the office TV (it takes the lead);
+  // scr: this screen's size, for the tray app's list of screens
+  const scr = Math.round(innerWidth) + 'x' + Math.round(innerHeight) + '@' + Math.round((window.devicePixelRatio || 1) * 100) / 100;
+  try { ws = new WebSocket(RELAY_URL + (RELAY_URL.includes('?') ? '&' : '?') + 'sync=1&v=2' + (TV_SCREEN ? '&tv=1' : '') + '&scr=' + scr); } catch (e) { return; }
   relay.ws = ws;
   ws.onopen = () => { relay.ok = true; relay.wait = 1000; };
   ws.onmessage = e => {
@@ -4118,6 +4126,9 @@ function setRole_(lead, peers) {
   } else {
     syncMode = 'follow'; lastSnapAt = Date.now();   // give the leader a moment to send its first snapshot
     for (const w of workers) w.ctl = null;
+    // the office TV: follow just long enough to pick up where everyone is, then ask to lead (the relay agrees unless
+    // another TV leads). Driving lags a snapshot or two on a follower, and the TV is what people watch.
+    if (TV_SCREEN) setTimeout(() => { if (syncMode === 'follow' && relay.ok) relaySend_({ t: 'tv' }); }, 1500);
   }
 }
 const idxOf_ = w => w === elf ? -8 : w === reindeer ? -7 : w === turkey ? -6 : turkeys.includes(w) ? -100 - turkeys.indexOf(w) : w === courier ? -1 : w === waterGuy ? -2 : w === janitor ? -5 : dogs.includes(w) ? -3 - dogs.indexOf(w) : workers.indexOf(w);

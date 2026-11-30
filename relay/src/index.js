@@ -22,6 +22,11 @@
 // It sends { t: 'snap' } (who's where) while other viewers are watching ({ t: 'peers', n }); we pass it on and keep
 // the latest for screens that join. A viewer that hears nothing for a few seconds sends 'claim' and takes over if
 // we haven't heard from the leader either. A click on a follower is sent to the leader as 'poke'.
+// The office TV leads (2026-11-29): a screen that connects with tv=1 follows first (so it picks up the last
+// snapshot), then sends 'tv' and becomes the leader, unless another TV already leads. Followers lag a snapshot or two
+// behind, and it's the TV people watch while driving.
+// GET /screens (Bearer COUNT_TOKEN): the office screens connected right now (which one leads, TV or not, device,
+// screen size, rough place from Cloudflare, since when) and how many phones are driving. For the local tray app.
 // Point-and-pick (gm-user.html): a phone connects as a plain viewer, sends 'aim' (every screen shows 4 corner markers
 // while it aims) and 'pick' { x, y } (the office spot under its crosshair); the leader answers 'picked' { uid } and we
 // pass that to that phone only.
@@ -61,15 +66,30 @@ export default {
       if (!env.COUNT_TOKEN || req.headers.get('Authorization') !== 'Bearer ' + env.COUNT_TOKEN) return new Response('forbidden', { status: 403 });
       return env.OFFICE.get(env.OFFICE.idFromName('office')).fetch(req);
     }
+    if (url.pathname === '/screens') {
+      if (!env.COUNT_TOKEN || req.headers.get('Authorization') !== 'Bearer ' + env.COUNT_TOKEN) return new Response('forbidden', { status: 403 });
+      return env.OFFICE.get(env.OFFICE.idFromName('office')).fetch(req);
+    }
     if (url.pathname !== '/ws') return new Response('gm-office relay\n', { headers: { 'content-type': 'text/plain' } });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected a websocket', { status: 426 });
     const origin = req.headers.get('Origin') || '';
     if (!ORIGINS.some(r => r.test(origin))) return new Response('forbidden', { status: 403 });
     const uid = url.searchParams.get('uid');
     if (uid != null && !/^\d{1,8}$/.test(uid)) return new Response('bad uid', { status: 400 });
-    return env.OFFICE.get(env.OFFICE.idFromName('office')).fetch(req);
+    const fwd = new Request(req, { headers: new Headers(req.headers) });   // + the rough place, for /screens (never the IP)
+    const cf = req.cf || {};
+    fwd.headers.set('x-gm-where', [cf.city, cf.region, cf.country].filter(Boolean).join(', ').slice(0, 80));
+    return env.OFFICE.get(env.OFFICE.idFromName('office')).fetch(fwd);
   },
 };
+function deviceOf(ua) {   // a short label for /screens, from the User-Agent
+  ua = ua || '';
+  const tv = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|NetCast|HbbTV|BRAVIA|AFT[A-Z]|CrKey|Roku|Viera|Philips|Hisense|VIDAA/i.exec(ua);
+  if (tv) return 'TV (' + tv[0] + ')';
+  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : 'unknown OS';
+  const br = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'browser';
+  return br + ' on ' + os;
+}
 
 export class Office extends DurableObject {
   constructor(ctx, env) {
@@ -79,6 +99,7 @@ export class Office extends DurableObject {
 
   async fetch(req) {
     if (new URL(req.url).pathname === '/count') return this.postCount_(req);
+    if (new URL(req.url).pathname === '/screens') return Response.json(this.screens_());
     const q = new URL(req.url).searchParams, base = q.get('uid'), sync = !base && q.get('sync') === '1';   // older pages don't sync
     const sid = (q.get('sid') || '').slice(0, 40), open = w => w.readyState === 1;
     let uid = base, clone = false;
@@ -102,7 +123,10 @@ export class Office extends DurableObject {
       lead = !this.leader_();
       this.joinAt = Date.now();
     }
-    server.serializeAttachment({ uid: uid || null, base: base || null, clone, sid, last: null, n: 0, t0: 0, lead });
+    const scr = q.get('scr') || '';
+    const info = sync ? { tv: q.get('tv') === '1', dev: deviceOf(req.headers.get('User-Agent')), where: (req.headers.get('x-gm-where') || '').slice(0, 80),
+      scr: /^\d{2,5}x\d{2,5}(@[\d.]{1,4})?$/.test(scr) ? scr : '', since: Date.now() } : null;   // for /screens
+    server.serializeAttachment({ uid: uid || null, base: base || null, clone, sid, last: null, n: 0, t0: 0, lead, info });
     if (uid && v2) {
       server.send(JSON.stringify({ t: 'you', uid, clone }));
       const L = this.leader_();   // where is this character right now? the leading screen answers, we pass it on
@@ -184,6 +208,10 @@ export class Office extends DurableObject {
       if (!a.lead) return;
       this.snap = raw; this.snapAt = now;
       for (const w of this.views_()) if (w !== ws) try { w.send(raw); } catch (e) {}
+    } else if (m.t === 'tv') {   // the office TV, caught up from the last snapshot: it leads (unless a TV already does)
+      if (a.lead || !(a.info && a.info.tv)) return;
+      const L = this.leader_(), la = L && L.deserializeAttachment();
+      if (!L || !(la && la.info && la.info.tv)) this.makeLeader_(ws);
     } else if (m.t === 'claim') {
       if (a.lead) return;
       const L = this.leader_();
@@ -209,6 +237,17 @@ export class Office extends DurableObject {
       const out = JSON.stringify(look ? { t: 'picked', uid, look } : { t: 'picked', uid });
       for (const w of this.ctx.getWebSockets('view')) { const b = w.deserializeAttachment(); if (b && b.pick === m.r) try { w.send(out); } catch (e) {} }
     }
+  }
+
+  screens_() {
+    const screens = this.views_().map(w => {
+      const a = w.deserializeAttachment() || {}, i = a.info || {};
+      return { lead: !!a.lead, tv: !!i.tv, device: i.dev || '', screen: i.scr || '', where: i.where || '', since: i.since || null };
+    });
+    screens.sort((x, y) => (y.lead - x.lead) || ((x.since || 0) - (y.since || 0)));
+    const drivers = this.ctx.getWebSockets('ctl').filter(w => w.readyState === 1).length;
+    const others = this.ctx.getWebSockets('view').filter(w => w.readyState === 1).length - screens.length;   // phones aiming, older pages
+    return { at: Date.now(), screens, drivers, otherViewers: Math.max(0, others), snapAgeMs: this.snapAt ? Date.now() - this.snapAt : null };
   }
 
   online_(except) {

@@ -362,6 +362,10 @@ function sitOrStand() {
 }
 function walk(dt) {
   if (!me.q.length && heldDir()) queueStep(heldDir());
+  else if (me.q.length === 1 && heldDir() && !me.q[0][2]) {   // holding a direction: send the next step a little early
+    const [qx, qy] = me.q[0];   // (the last 4 px of this cell, ~80 ms), so the TV has it before it finishes this cell and
+    if (Math.abs(qx * C8 - me.px) + Math.abs(qy * C8 - me.py) <= 4) queueStep(heldDir());   // never stops between cells
+  }
   if (!me.q.length) return;
   const [nx, ny, seat] = me.q[0], gx = nx * C8, gy = ny * C8, dx = gx - me.px, dy = gy - me.py, st = MANUAL_WALK * dt;
   me.seat = null; me.walkT += dt;
