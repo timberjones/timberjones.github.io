@@ -567,6 +567,10 @@ function hairMods(r, view, m) {
     if (view === 'down') { for (let i = 4; i <= 7; i++) s(7, i, 'h'); s(8, 5, 'h'); s(8, 6, 'h'); }
     else if (view === 'right') { s(7, 8, 'h'); s(7, 9, 'h'); s(8, 7, 'h'); }
   }
+  if (m.moustache) {   // a moustache over the mouth, in the hair colour
+    if (view === 'down') for (let i = 4; i <= 7; i++) s(7, i, 'h');
+    else if (view === 'right') { s(7, 9, 'h'); s(7, 10, 'h'); }
+  }
   if (m.glasses) {   // steel wire frames ('g'): a rim over each eye and the sides of the lenses; side view adds the arm to the ear
     if (view === 'down') { for (const i of [2, 3, 4, 7, 8, 9]) s(5, i, 'g'); for (const i of [2, 4, 7, 9]) s(6, i, 'g'); }
     else if (view === 'right') { for (const i of [9, 10, 11]) s(5, i, 'g'); for (const i of [7, 8, 9, 11]) s(6, i, 'g'); }
@@ -902,6 +906,8 @@ const KNOWN = {
   'buyer-14': [{ uid: 2342, look: { hair: '#b0844a', skin: 0, shirt: '#3b6fd6', pants: '#2f3a5c', style: 'long' } }],   // brown-blonde; top of the right wall desk
   'buyer-13': [{ uid: 2210, look: { hair: '#e3c26a', skin: 0, shirt: '#e9c46a', pants: '#3b5a96', style: 'bun' } }],   // "What's for lunch?" lives in the sheet's One-liners tab
   'buyer-4': [{ uid: 2350, dogOwner: true, look: { hair: '#8a5a32', skin: 0, shirt: '#2f9a8a', pants: '#2f3a5c', style: 'long' } }],   // the poodles' owner
+  'am-1': [{ uid: 2474, look: { hair: '#6b4a2a', skin: 0, shirt: '#5b6a95', pants: '#2f3a5c', style: 'short', build: 'tall', moustache: true } }],   // tall, brown hair, moustache; top of the left wall desk
+  'am-4': [{ uid: 2726, look: { hair: '#e3c26a', skin: 0, shirt: '#22b573', pants: '#3a3f55', style: 'short' } }],   // blonde, medium height; bottom of the left wall desk
   'am-2': [{ uid: 2104, look: { hair: '#6b4a2a', skin: 0, shirt: '#f3ecdf', pants: '#3a3f55', style: 'short', build: 'tall' } }],   // brown hair, white shirt, tall
   'am-3': [{ uid: 2411, look: { hair: '#8a5a32', skin: 0, shirt: '#5b6a95', pants: '#2f3a5c', style: 'short' } }],   // white male
   'am-float': [{ uid: 1430, look: { hair: '#3a2a20', skin: 0, shirt: '#3b6fd6', pants: '#2f3a5c', style: 'short' } }],   // AM with no desk: CEO's second desk when free (see amFloater)
@@ -2179,7 +2185,7 @@ const HALLOWEEN = (() => {
 })();
 const SEASON = zoneDay_().key.split('-')[0];
 const strHash_ = str => { let h = 2166136261; for (const ch of String(str)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
-const NO_EXTRAS = { beard: false, goatee: false, glasses: false, hat: null, style: 'short' };
+const NO_EXTRAS = { beard: false, goatee: false, moustache: false, glasses: false, hat: null, style: 'short' };
 // look: changes to their look; mods: COSTUME_MODS pixels; top: drawn over the sprite (hats, ears, horns, collar)
 const COSTUMES = {
   scarecrow: { look: { shirt: '#b85c38', pants: '#3b5a96', hat: null, accent: '#e9c46a' }, mods: 'stripes', top: 'straw' },   // (a ghost sheet looked like a blank sprite from the side and back)

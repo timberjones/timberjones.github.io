@@ -237,7 +237,7 @@ const SEX_STYLES = { m: ['short', 'spiky'], f: ['long', 'bun'] };
 function startLook(uid) {
   if (uid === DOG_ID) return Object.assign({}, DOG_LOOK);   // easter egg: 101 Dalmatians
   const k = knownSeat(uid), base = k && k[1] ? k[1] : randomLook();
-  const l = Object.assign({ hat: null, beard: false, goatee: false, glasses: false, build: null }, base);
+  const l = Object.assign({ hat: null, beard: false, goatee: false, moustache: false, glasses: false, build: null }, base);
   if (!l.sex) l.sex = SEX_STYLES.f.includes(l.style) ? 'f' : 'm';
   return l;
 }
@@ -477,7 +477,7 @@ function buildLooksUI() {
   row('Body', o => segs(o, [['m', 'Male'], ['f', 'Female']], () => L.sex, v => {
     const p = { sex: v };
     if (!SEX_STYLES[v].includes(L.style)) p.style = SEX_STYLES[v][0];
-    if (v === 'f') Object.assign(p, { beard: false, goatee: false });
+    if (v === 'f') Object.assign(p, { beard: false, goatee: false, moustache: false });
     upd(p);
   }));
   row('Height', o => segs(o, [['small', 'Short'], [null, 'Mid'], ['tall', 'Tall']], () => L.build || null, v => upd({ build: v })));
@@ -486,8 +486,8 @@ function buildLooksUI() {
   row('Hair', o => segs(o, [['short', 'Short'], ['spiky', 'Spiky'], ['long', 'Long'], ['bun', 'Bun']], () => L.style, v => upd({ style: v })));
   row('Colour', o => swatches(o, withCurrent(PALETTE.hair, L.hair), () => L.hair, col => upd({ hair: col })));
   group('face');
-  row('Face', o => segs(o, [['none', 'None'], ['beard', 'Beard'], ['goatee', 'Goatee']], () => L.beard ? 'beard' : L.goatee ? 'goatee' : 'none',
-    v => upd({ beard: v === 'beard', goatee: v === 'goatee' }), v => L.sex === 'f' && v !== 'none'));
+  row('Face', o => segs(o, [['none', 'None'], ['beard', 'Beard'], ['goatee', 'Goatee'], ['moustache', 'Moustache']], () => L.beard ? 'beard' : L.goatee ? 'goatee' : L.moustache ? 'moustache' : 'none',
+    v => upd({ beard: v === 'beard', goatee: v === 'goatee', moustache: v === 'moustache' }), v => L.sex === 'f' && v !== 'none'));
   row('Glasses', o => segs(o, [[false, 'No'], [true, 'Yes']], () => !!L.glasses, v => upd({ glasses: v })));
   row('Cap', o => swatches(o, withCurrent(PALETTE.hat, L.hat), () => L.hat || null, col => upd({ hat: col }), true));
   group('clothes');
@@ -550,7 +550,7 @@ function relayConnect() {
     if (m.trivia) todayBest = m.trivia;
     const saved = !me.char && m.looks && m.looks[me.uid];
     if (saved && !me.lookTouched && !!saved.dog === me.dog) {
-      me.look = me.dog ? Object.assign({}, saved) : Object.assign({ hat: null, beard: false, goatee: false, glasses: false, build: null, sex: 'm' }, saved);
+      me.look = me.dog ? Object.assign({}, saved) : Object.assign({ hat: null, beard: false, goatee: false, moustache: false, glasses: false, build: null, sex: 'm' }, saved);
       me.frames = framesFor_(me.look); buildLooksUI();
     } else if (!saved && !me.home && !me.lookTouched && !me.char) sendLook();   // someone new: their starting look is what the TV shows
   };
