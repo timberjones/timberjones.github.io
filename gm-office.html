@@ -1891,10 +1891,11 @@ function* elfLeave_(row, spd) {
   yield* walkStraight(elf, hallX(), row * C8, spd);
   Object.assign(elf, { present: false, tx: -1, ty: -1 });
 }
-function drawBigGift_(x, yb, dx, dy) {   // 11 x 9 red box, gold ribbon and a big bow; x = left edge, yb = bottom
-  const w = 11, h = 9, X = x + dx, top = yb - h + dy, c = '#d9302a', rb = '#f2c43c', cx = X + 5;
+function drawBigGift_(x, yb, dx, dy, w = 11, h = 9) {   // red box (11 x 9 by the tree, 9 x 7 in the elf's arms), gold ribbon and a big bow; x = left edge, yb = bottom
+  const X = x + dx, top = yb - h + dy, c = '#d9302a', rb = '#f2c43c', cx = X + (w >> 1);
   box(X, top, w, h, c); R(X, top, w, 1, mixC(c, '#ffffff', 0.3)); R(X, top + 2, w, 1, shade(c, 0.82)); R(X, top + h - 1, w, 1, shade(c, 0.78));
-  R(cx, top, 1, h, rb); R(X, top + 5, w, 1, rb);
+  R(cx, top, 1, h, rb); R(X, top + (h >> 1) + 1, w, 1, rb);
+  if (w < 11) { P(cx - 1, top - 1, rb); P(cx + 1, top - 1, rb); return; }   // carried: a small bow, so the elf's face shows over it
   R(cx - 3, top - 3, 2, 2, rb); R(cx + 2, top - 3, 2, 2, rb); P(cx - 1, top - 1, rb); P(cx + 1, top - 1, rb); P(cx, top - 1, shade(rb, 0.8));
 }
 function drawBigGiftSpot_() {   // the present by the tree, or the paper flying off it as it bursts
@@ -1922,10 +1923,17 @@ function drawElf(t) {
   const lift = walking ? Math.round(Math.abs(Math.sin(t.walkT * 9)) * 2.5) : pop >= 0 && pop < 0.7 ? Math.round(Math.sin(pop / 0.7 * Math.PI) * 7) : 0;   // prancing: a little bounce each step
   if (!CLASSIC) groundShadow_(X + 4, Y + 8, lift > 2 ? 3 : 4);
   const sx = X, sy = Y + 8 - 15 - lift;   // feet on the cell's bottom edge like everyone else
+  // carrying the present in its arms, in front of it (2026-11-29): over the body from the chin down, the face
+  // peeking over the bow; from behind, the box sticks out either side of it
+  const gx = t.dir === 'right' ? sx + 3 : t.dir === 'left' ? sx - 3 : sx;
+  if (t.carry && t.dir === 'up') drawBigGift_(gx, sy + 14, 0, 0, 9, 7);
   blit(F[t.dir + f], sx, sy);
-  if (t.carry) drawBigGift_(sx - 1, sy + 3, 0, 0);   // held up over its head
-  t.headX = sx + 4; t.headTop = t.carry ? sy - 9 : sy;
-  t.box = [sx - 1, t.carry ? sy - 9 : sy, 11, t.carry ? 24 : 15];
+  if (t.carry && t.dir !== 'up') {
+    drawBigGift_(gx, sy + 16, 0, 0, 9, 7);
+    if (t.dir === 'down') { P(sx - 1, sy + 12, ELF_PAL.S); P(sx + 9, sy + 12, ELF_PAL.S); }   // hands round the sides
+  }
+  t.headX = sx + 4; t.headTop = sy;
+  t.box = t.carry ? [sx - 3, sy, 15, 16] : [sx - 1, sy, 11, 15];
 }
 
 // ---------------------------------------------------------------- food delivery (11:00-14:00, now and then)
