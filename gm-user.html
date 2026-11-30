@@ -762,7 +762,7 @@ async function openAim() {
     const ws = new WebSocket(RELAY_URL + '?v=2'); aim.ws = ws;
     ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } if (m && m.t === 'picked' && aim.H) { if (m.uid && m.look && charOf_(m.uid)) charLook.set(m.uid, m.look); setPicked(m.uid); } };
   } catch (e) {}
-  $('aimMsg').textContent = 'Fill the picture with the TV (all of it). Looking for the 4 square rugs…';
+  $('aimMsg').textContent = 'Point the camera at the TV so the whole screen is in the picture.';
   const next = () => { if (!aim.on) return; try { aimTick(); } catch (e) { console.warn(e); } aim.loop = setTimeout(next, 120); };   // one frame at a time (slow phones)
   next();
 }
@@ -805,7 +805,7 @@ function aimTick() {
   if (!aim.cross) aim.cross = [vw / 2, vh / 2];
   aim.H = aim.marks ? homography(aim.marks.slice(0, 4), AIM_MARKS.slice(0, 4)) : null;   // any 4 of them fix it (they're all on one fit)
   const hint = steadyHint(aimHint(!!aim.marks, vw, vh));   // (a fit held through a blurry frame counts)
-  if (!aim.H) { if (aim.uid) setPicked(null); $('aimMsg').textContent = hint || 'Fill the picture with the TV (all of it). Looking for the 4 square rugs…'; }
+  if (!aim.H) { if (aim.uid) setPicked(null); $('aimMsg').textContent = hint || 'Point the camera at the TV so the whole screen is in the picture.'; }
   else {
     const [ox, oy] = applyH(aim.H, aim.cross[0], aim.cross[1]), now = performance.now();
     const moved = !aim.sent || Math.hypot(ox - aim.sent[0], oy - aim.sent[1]) > 1.5;
@@ -815,6 +815,7 @@ function aimTick() {
   drawAim();
 }
 // A tip for a better view of the 4 rugs (step back, move left / right, tilt, step closer), or '' when the view is fine.
+// The tips only ever talk about the phone and the TV: nothing on screen says the office has markers (2026-11-30).
 // found: this frame's fit worked; aim.marks then has every marker in the picture (found or worked out), and the
 // worked-out ones that fall outside the picture say which way the TV runs off. No fit: the squares it did see.
 function aimHint(found, vw, vh) {
