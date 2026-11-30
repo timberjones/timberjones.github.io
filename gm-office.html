@@ -3698,7 +3698,7 @@ function camSetup_() {
   credit.className = 'camcredit'; credit.textContent = 'Camera: Québec 511 (MTMD) · CC-BY 4.0';
   v.muted = true; v.loop = true; v.setAttribute('muted', ''); v.setAttribute('loop', ''); v.setAttribute('playsinline', ''); v.preload = 'auto';
   v.addEventListener('error', () => box.classList.add('off'));
-  v.addEventListener('loadeddata', () => { box.classList.remove('off'); camPlay_(); });
+  v.addEventListener('loadeddata', () => { box.classList.remove('off'); camStamp_(); camPlay_(); });
   box.appendChild(v); box.appendChild(off);
   for (const el of [box, cap, credit]) document.body.appendChild(el);
   cam = { box, v, cap, credit };
@@ -3707,6 +3707,14 @@ function camSetup_() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) v.pause(); else camPlay_(); });
 }
 function camRefresh_() { cam.v.src = camUrl_(); cam.v.load(); }
+// When the clip we're showing arrived (office time). The clip's own time is burned into its picture, which a page can't
+// read from another site's video, and 511 sends no time we're allowed to read (no CORS); it makes a new clip every
+// 2-4 min and we fetch every 3, so the clip is at most a few minutes older than this.
+function camStamp_() {
+  let t = '';
+  try { t = new Date().toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).replace(' AM', ' am').replace(' PM', ' pm'); } catch (e) {}
+  cam.credit.textContent = 'Camera: Québec 511 (MTMD) · CC-BY 4.0' + (t ? ' · updated ' + t : '');
+}
 function camPlay_() { if (!cam || !camShown || document.hidden) return; const p = cam.v.play(); if (p && p.catch) p.catch(() => {}); }
 function camFit_(ox) {   // where the window goes for the building at ox (art px): size and position in CSS px
   const cs = scale / (window.devicePixelRatio || 1);   // CSS px per art px
