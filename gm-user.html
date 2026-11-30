@@ -223,6 +223,24 @@ async function loadShared() {
 }
 
 // ---- who you are
+// First names come from the feed (the sheet's Office Folks tab), never from this repo. Until it arrives (or if it
+// can't load) people show as 'User 1234', characters with no user id their CHARS name ('White poodle').
+const feedNames = {};
+const nameOf = uid => { const ch = charOf_(uid); return feedNames[String(uid)] || (ch ? ch.name : null); };   // the feed's name first (the poodles too)
+function loadNames() {
+  fetch(FEED_DEFAULT, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+    if (!(j && Array.isArray(j.feed))) return;
+    for (const e of j.feed) if (e && e.name && e.user_id != null) feedNames[String(e.user_id)] = String(e.name).slice(0, 40);
+    if (me) showWho();
+    if (aim.uid) setPicked(aim.uid);
+    if (!$('again').classList.contains('hidden')) showAgain();
+  }).catch(() => {});
+}
+function showWho() {
+  const nm = nameOf(me.uid);
+  $('who').textContent = me.char ? "You're " + nm : me.dog ? "Woof! You're the office dog" : nm ? "You're " + nm : (knownSeat(me.uid) ? 'User ' : 'New person ') + me.uid;
+}
+function showAgain() { const last = store.get('gmOfficeUid'); if (last) $('againBtn').textContent = 'continue as ' + (nameOf(last) || last); }
 function knownSeat(uid) {   // [seat, default look] for an id the office knows, or null
   for (const [code, list] of Object.entries(KNOWN)) {
     const p = list.find(p => String(p.uid) === String(uid));
@@ -272,7 +290,7 @@ function startAs(uid) {
   // you jump to wherever it is; if not, it just walks in the door and it's yours right away (no walk to your desk first).
   Object.assign(me, { tx: 0, ty: 25, dir: 'right' });
   me.px = me.tx * C8; me.py = me.ty * C8;
-  $('who').textContent = ch ? "You're " + ch.name : me.dog ? "Woof! You're the office dog" : (k ? 'User ' : 'New person ') + uid;
+  showWho();
   $('sitBtn').setAttribute('aria-label', me.dog ? 'Bark' : beast ? BEAST_SOUND[beast] : jan ? 'Sing' : 'Sit or stand');
   $('talkBtn').classList.toggle('hidden', !!(me.dog || beast || jan));   // the dog (and the animals, and the janitor) have their own button instead
   const act = myAction();   // an extra button only for ids with an action (ACTIONS in gm-office.html)
@@ -290,7 +308,7 @@ function showPick() {
   $('play').classList.add('hidden'); $('pick').classList.remove('hidden');
   const last = store.get('gmOfficeUid');
   $('again').classList.toggle('hidden', !last);
-  if (last) $('againBtn').textContent = 'continue as ' + last;
+  showAgain();
   $('idInput').value = ''; $('pickErr').textContent = '';
 }
 
@@ -533,7 +551,7 @@ function relayConnect() {
       me.clone = !!m.clone;
       if (me.clone && !me.started) {   // a clone comes in through the entrance
         Object.assign(me, { tx: 0, ty: 25, seat: null, dir: 'right', q: [] }); me.px = 0; me.py = 25 * C8;
-        $('who').textContent = me.char ? 'Someone else is already driving ' + me.char.name + '. Switch person to pick someone else.' : 'User ' + me.uid + ' - already in the office, you must be an evil clone...';
+        $('who').textContent = me.char ? 'Someone else is already driving ' + nameOf(me.uid) + '. Switch person to pick someone else.' : (nameOf(me.uid) || 'User ' + me.uid) + ' - already in the office, you must be an evil clone...';
         updateWhere(); startHello();
       }
       return;
@@ -751,12 +769,12 @@ function closeAim() {
   aim.stream = null; $('aimVideo').srcObject = null;
   $('aim').classList.add('hidden');
 }
-const pickName = uid => { const ch = charOf_(uid); return ch ? ch.name : uid === DOG_ID ? 'the office dog' : uid; };   // a name for someone with no user id
+const pickName = uid => nameOf(uid) || (uid === DOG_ID ? 'the office dog' : uid);   // a name (CHARS or the feed), else the id
 function setPicked(uid) {
   aim.uid = uid || null;
   $('aimTake').disabled = !aim.uid;
   $('aimTake').textContent = aim.uid ? 'Take control of ' + pickName(aim.uid) : 'Take control';
-  if (aim.H) $('aimMsg').textContent = aim.uid ? (charOf_(aim.uid) ? pickName(aim.uid) : (knownSeat(aim.uid) ? 'User ' : 'Person ') + aim.uid) + ' is under the crosshair.' : 'Found the TV. Move the crosshair onto someone.';
+  if (aim.H) $('aimMsg').textContent = aim.uid ? (nameOf(aim.uid) || (knownSeat(aim.uid) ? 'User ' : 'Person ') + aim.uid) + ' is under the crosshair.' : 'Found the TV. Move the crosshair onto someone.';
 }
 // the video's picture inside the box (object-fit: contain): scale and offset, in CSS px
 function videoRect() {
@@ -1016,6 +1034,7 @@ function frame(now) {
 }
 try {
   await loadShared();
+  loadNames();
   const q = new URLSearchParams(location.search).get('id');
   if (q) startAs(q); else showPick();
   requestAnimationFrame(frame);

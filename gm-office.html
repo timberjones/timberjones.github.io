@@ -88,6 +88,8 @@
 // @shared-begin: gm-user.html loads the code between these markers (people + office layout), keep it page-agnostic
 // ---------------------------------------------------------------- config
 const params = new URLSearchParams(location.search);
+// the speech + weather feed (Apps Script web app, see FEED_URL); gm-user.html reads people's first names from it
+const FEED_DEFAULT = 'https://script.google.com/macros/s/AKfycbxuD6OJJPCtIqPTPoDGa4DD95pH6j_lNowkOir2TzLUx3K0xCwuY3PsC0sriTjo0Aq3VA/exec';
 const PEOPLE = params.has('people') ? Math.max(0, parseInt(params.get('people')) || 0) : null;   // override today's headcount
 const TZ = params.get('tz') || 'America/Toronto';
 const LOFI = params.get('lofi') !== '0';
@@ -182,7 +184,7 @@ const weatherForced = WEATHERS.includes(params.get('weather'));
 // Speech + weather feed: Apps Script web app. Speech refreshes every 6 h from Redash; the window weather
 // (sun | cloud | rain | snow) comes from OpenWeather via the same web app, so no API key lives in this page.
 // Public and email-free. ?feed=0 turns it off, ?feed=<url> overrides.
-const FEED_URL = params.get('feed') === '0' ? null : (params.get('feed') || 'https://script.google.com/macros/s/AKfycbxuD6OJJPCtIqPTPoDGa4DD95pH6j_lNowkOir2TzLUx3K0xCwuY3PsC0sriTjo0Aq3VA/exec');
+const FEED_URL = params.get('feed') === '0' ? null : (params.get('feed') || FEED_DEFAULT);
 let feed = null;   // { ok, updated, feed: [ { user_id, speech: [...] }, ... ] }
 // Promises rather than async/await, so older TV browsers can run the page.
 function getJson_(url, ms) {   // resolves null on any failure (offline, timeout, non-2xx, bad JSON)
@@ -297,7 +299,7 @@ function blitMini_(c, x, y) {
 }
 const isClone_ = uid => /c\d+$/.test(String(uid || ''));
 // 2x copy of packed pixels: plain doubling (square pixel corners) by default; ?round=1 = Scale2x / EPX,
-// which rounds every corner (the owner: rounded looked overdone)
+// which rounds every corner (rounded looked overdone)
 const ROUND = params.get('round') === '1';
 function epx2_(a, w, h) {
   const o = new Uint32Array(w * h * 4), W = w * 2;
@@ -895,6 +897,8 @@ const ROLES = {
 // People we know, by seat code. uid = Phoenix user id (matches the Seats tab of the GM Office Activity sheet),
 // so their personalized lines come from their own activity. Several entries = they take turns at that seat.
 const KNOWN = {
+  // the execs have no Phoenix user id: made-up ones (2026-11-29), so their names can come from the feed too
+  'cfo': [{ uid: '0001' }], 'coo': [{ uid: '0002' }], 'ceo': [{ uid: '0003' }],   // looks from ROLES
   'product-1': [{ uid: 2372 }],   // product + tech (look and prowling come from ROLES.product)
   'cfo-team': [{ uid: 1642 }],   // CFO's team member; his "nto nto nto..." lives in the sheet's One-liners tab (look from ROLES.cfoteam)
   'buyer-8': [
@@ -929,9 +933,10 @@ const ACTIONS = {
 // Characters with no user id (2026-11-27): anyone can take them over from gm-user.html by pointing the camera at
 // the TV. Each gets a character id (never typed, never shown) so the relay and the office drive them like anyone:
 // 80000NN = the desk deskSeats[NN] when it has no user id, 8000099 = HR, 8100001 = the reindeer, 81001NN = turkeys[NN],
-// 81002NN = the poodles. The phone shows the name. Looks can't be changed. Names from the owner; the rest are role + seat
-// number until he names them.
-const CHAR_NAMES = { cfo: 'CFO', coo: 'COO', ceo: 'CEO', hr: 'HR' };
+// 81002NN = the poodles. The phone shows the name: from the feed when it has one (the poodles' real names are
+// there, under these ids), else the name here; desks are role + seat number. Looks can't be changed. Real people's names (anyone with a user id) are never in this file: gm-user.html
+// gets them from the feed (the sheet's Office Folks tab, 2026-11-29).
+const CHAR_NAMES = { hr: 'HR' };   // the CFO / COO / CEO have made-up user ids now (0001-0003, see KNOWN): their names come from the feed
 const CHAR_TAG = { am: 'AM', intern: 'Intern', buyer: 'Buyer' };
 const CHARS = {};
 deskSeats.forEach((st, i) => {
@@ -2995,7 +3000,7 @@ function drawProp(p) {
 }
 // Secret QR where the silver storage unit used to be (3 x 3 cells under the right-wall desks), out only over lunch
 // (12-1 pm Eastern; the rest of the day a desk-coloured storage cabinet stands in exactly its spot): scan it to open the
-// player page (gm-user.html, via the short link u.html). Styled after the owner's qr.svg (rounded modules, rounded eyes)
+// player page (gm-user.html, via the short link u.html). Styled after the qr.svg design (rounded modules, rounded eyes)
 // in the office colours, drawn from our own direct link as vector paths at the screen's resolution:
 //  - a module with no dark neighbours is a dot; one neighbour rounds the far side; two at a corner round the opposite
 //    corner; in a line or 3+ it stays square (so runs join into smooth strokes);
@@ -3765,7 +3770,7 @@ function drawTriviaBest_() {
   const c = mctx;
   c.save();
   c.textAlign = 'center'; c.textBaseline = 'top'; c.fillStyle = 'rgba(70,52,38,0.32)';
-  c.font = 'bold ' + Math.round(u * 9) + 'px sans-serif'; c.fillText(String(t.n), cx, top + u * 6);   // just the number (the owner)
+  c.font = 'bold ' + Math.round(u * 9) + 'px sans-serif'; c.fillText(String(t.n), cx, top + u * 6);   // just the number
   c.restore();
 }
 function updateAmbient(dt) {
@@ -4416,7 +4421,7 @@ const WOOF = 'Woof!';
 const CFO_LINE = "You shouldn't be here";
 // 2155's office-mess grumbles: One-liners rows with User ID '2155@coffee', '2155@water' or '2155@wc' are said now and
 // then when he stops at the coffee machine or the water cooler, or comes out of the washroom, whether the office or a
-// person on gm-user.html is walking him (clones too). At most every 45 s. Only 2155 does this (the owner).
+// person on gm-user.html is walking him (clones too). At most every 45 s. Only 2155 does this.
 const PLACE_LINE_IDS = ['2155'];
 const PLACE_CELLS = {};
 ['coffee', 'water', 'wc'].forEach(k => SPOTS[k].spots.forEach(p => { PLACE_CELLS[p.x + ',' + p.y] = k; }));

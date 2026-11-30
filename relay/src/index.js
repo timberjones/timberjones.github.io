@@ -48,7 +48,7 @@ function cleanLook(l, uid) {   // only the fields gm-office.html draws, checked;
   return {
     hair: l.hair.toLowerCase(), shirt: l.shirt.toLowerCase(), pants: l.pants.toLowerCase(),
     skin: Math.max(0, Math.min(4, l.skin | 0)), style: STYLES.includes(l.style) ? l.style : 'short',
-    sex: l.sex === 'f' ? 'f' : 'm', beard: !!l.beard, goatee: !!l.goatee && !l.beard, glasses: !!l.glasses,
+    sex: l.sex === 'f' ? 'f' : 'm', beard: !!l.beard, goatee: !!l.goatee && !l.beard, moustache: !!l.moustache && !l.beard && !l.goatee, glasses: !!l.glasses,
     hat: HEX.test(l.hat) ? l.hat.toLowerCase() : null, build: ['tall', 'small'].includes(l.build) ? l.build : null,
   };
 }
