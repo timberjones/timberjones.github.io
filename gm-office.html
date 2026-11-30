@@ -2964,8 +2964,8 @@ function drawChair(s) {   // chairs come in a few kinds: each is drawn once and 
   const face = s.occ && turnedLeft_(s.occ, s) ? 'left' : s.face;   // townhall: the chair turns with the person in it
   const key = [face, s.chair, s.kind, !!s.stool].join('|');
   let cap = CHAIR_CAPS.get(key);
-  if (!cap) { const fs = Object.assign({}, s, { face }); cap = capture_(-3, -8, 14, 17, () => drawChairRaw_(fs, 0, 0)); CHAIR_CAPS.set(key, cap); }
-  blitCap_(cap, -3, -8, 14, 17, s.x * C8 + (s.back || 0), s.y * C8);   // drawn at an offset (no save / translate / restore per chair)
+  if (!cap) { const fs = Object.assign({}, s, { face }); cap = capture_(-5, -8, 18, 17, () => drawChairRaw_(fs, 0, 0)); CHAIR_CAPS.set(key, cap); }
+  blitCap_(cap, -5, -8, 18, 17, s.x * C8 + (s.back || 0), s.y * C8);   // drawn at an offset (no save / translate / restore per chair)
 }
 function drawChairRaw_(s, x, y) {
   const c = s.chair, d = shade(c, 0.78), base = s.kind === 'desk' ? '#3e3833' : '#dacfbd';   // back = pulled out from a widened desk
@@ -2976,7 +2976,9 @@ function drawChairRaw_(s, x, y) {
   }
   const hl = shade(c, 1.18), wheel = '#22252c';
   if (s.face === 'right' || s.face === 'left') {
-    const right = s.face === 'right', bx = right ? x - 1 : x + 6;
+    // the backrest sits 2 px behind the seat's back edge, so with someone in the chair it still shows as its own
+    // piece behind them (flush, their back covered all but a 1 px grey sliver that read as a stripe on their back)
+    const right = s.face === 'right', bx = right ? x - 3 : x + 8;
     R(x - 1, y + 3, 10, 4, OUT); R(x, y + 4, 8, 2, c); R(x, y + 4, 8, 1, hl); R(x, y + 5, 8, 1, d);   // seat
     R(bx - 1, y - 4, 5, 11, OUT); R(bx, y - 3, 3, 9, c); R(bx, y - 3, 1, 9, hl); R(bx + 2, y - 3, 1, 9, d); R(bx, y + 5, 3, 1, d);   // tall backrest
     R(x + 3, y + 6, 2, 1, base); R(x + 1, y + 7, 6, 1, base); P(x, y + 7, wheel); P(x + 7, y + 7, wheel);
