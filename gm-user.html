@@ -751,7 +751,7 @@ function aimSend(m) { try { if (aim.ws && aim.ws.readyState === 1) aim.ws.send(J
 async function openAim() {
   $('aim').classList.remove('hidden'); $('aimTake').disabled = true; $('aimTake').textContent = 'Take control';
   $('aimMsg').textContent = 'Starting the camera…';
-  Object.assign(aim, { on: true, marks: null, H: null, uid: null, cross: null, sent: null, hint: undefined, hintNext: undefined, hintN: 0 });
+  Object.assign(aim, { on: true, marks: null, H: null, uid: null, cross: null, sent: null, hint: undefined, hintNext: undefined, hintN: 0, guideA: 1 });
   try {
     aim.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
   } catch (e) { $('aimMsg').textContent = 'Could not open the camera. Allow camera access for this page, or type the id instead.'; return; }
@@ -762,7 +762,7 @@ async function openAim() {
     const ws = new WebSocket(RELAY_URL + '?v=2'); aim.ws = ws;
     ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } if (m && m.t === 'picked' && aim.H) { if (m.uid && m.look && charOf_(m.uid)) charLook.set(m.uid, m.look); setPicked(m.uid); } };
   } catch (e) {}
-  $('aimMsg').textContent = 'Point the camera at the TV so the whole screen is in the picture.';
+  $('aimMsg').textContent = 'Point the camera at the TV and line the office up with the outline.';
   const next = () => { if (!aim.on) return; try { aimTick(); } catch (e) { console.warn(e); } aim.loop = setTimeout(next, 120); };   // one frame at a time (slow phones)
   next();
 }
@@ -805,7 +805,7 @@ function aimTick() {
   if (!aim.cross) aim.cross = [vw / 2, vh / 2];
   aim.H = aim.marks ? homography(aim.marks.slice(0, 4), AIM_MARKS.slice(0, 4)) : null;   // any 4 of them fix it (they're all on one fit)
   const hint = steadyHint(aimHint(!!aim.marks, vw, vh));   // (a fit held through a blurry frame counts)
-  if (!aim.H) { if (aim.uid) setPicked(null); $('aimMsg').textContent = hint || 'Point the camera at the TV so the whole screen is in the picture.'; }
+  if (!aim.H) { if (aim.uid) setPicked(null); $('aimMsg').textContent = hint || 'Point the camera at the TV and line the office up with the outline.'; }
   else {
     const [ox, oy] = applyH(aim.H, aim.cross[0], aim.cross[1]), now = performance.now();
     const moved = !aim.sent || Math.hypot(ox - aim.sent[0], oy - aim.sent[1]) > 1.5;
@@ -832,7 +832,7 @@ function aimHint(found, vw, vh) {
     return '';
   }
   const S = findMarks.seen || [];
-  if (!S.length) return 'Point the camera at the TV so the whole screen is in the picture.';
+  if (!S.length) return 'Point the camera at the TV and line the office up with the outline.';
   const mods = S.map(s => s[2]).sort((a, b) => a - b), mod = mods[mods.length >> 1];
   if (mod < 2.5) return 'Step closer to the TV.';   // the rugs' squares are too small to read
   if (S.length <= 2) {   // only some rugs: the rest are probably past the edge they're near
@@ -855,8 +855,9 @@ function drawAim() {
   if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
   const g = c.getContext('2d'), vr = videoRect(), P = ([x, y]) => [vr.ox + x * vr.k, vr.oy + y * vr.k];
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-  // nothing drawn on the markers (no outline, no dots, 2026-11-30): the crosshair and the tips under the picture
-  // (aimHint: step back, move left / right ...) are the only guide
+  // nothing drawn on the markers (no outline, no dots, 2026-11-30): a fixed outline of the office to line the TV up
+  // with, the crosshair, and the tips under the picture (aimHint: step back, move left / right ...)
+  drawAimGuide(g, vr);
   if (aim.cross) {
     const [x, y] = P(aim.cross), col = aim.uid ? '#22b573' : '#ffffff';
     g.beginPath(); g.arc(x, y, 14, 0, 7);
@@ -865,6 +866,24 @@ function drawAim() {
     g.lineWidth = 2; g.strokeStyle = col; g.stroke();
     if (aim.uid) { const nm = pickName(aim.uid); g.font = '600 15px system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.7)'; g.strokeText(nm, x, y - 30); g.fillStyle = '#fff'; g.fillText(nm, x, y - 30); }
   }
+}
+// The line-up guide: the office's outline as it looks on the TV (the building with its north wall, and the entrance
+// hallway sticking out at the bottom left), fixed in the middle of the picture at about the size the office shows
+// when the phone is a good distance back. Not tied to anything it detects: just where to aim. It fades out once
+// the TV is found (the crosshair takes over) and back in if it's lost. Office px, from gm-office.html's layout.
+const AIM_GUIDE = [[45, -22], [387, -22], [387, 227], [5, 227], [5, 189], [45, 189]], AIM_GUIDE_W = 382, AIM_GUIDE_H = 249;
+function drawAimGuide(g, vr) {
+  aim.guideA = aim.guideA == null ? 1 : aim.guideA + ((aim.H ? 0 : 1) - aim.guideA) * 0.35;
+  if (aim.guideA < 0.03) return;
+  const pw = vr.vw * vr.k, ph = vr.vh * vr.k, s = Math.min(0.82 * pw / AIM_GUIDE_W, 0.82 * ph / AIM_GUIDE_H);
+  const x0 = vr.ox + (pw - AIM_GUIDE_W * s) / 2 - 5 * s, y0 = vr.oy + (ph - AIM_GUIDE_H * s) / 2 + 22 * s;
+  g.save(); g.globalAlpha = aim.guideA; g.lineJoin = 'round';
+  g.beginPath();
+  AIM_GUIDE.forEach(([x, y], i) => { const X = x0 + x * s, Y = y0 + y * s; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); });
+  g.closePath();
+  g.setLineDash([]); g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,0.35)'; g.stroke();   // a soft shadow under it
+  g.setLineDash([10, 7]); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.85)'; g.stroke();
+  g.restore();
 }
 // QR-style finder squares: dark / light / dark / light / dark runs in a 1:1:3:1:1 ratio, across a row and down a
 // column through the same centre. Returns 4 centres [TL, TR, BL, BR] in picture px, or null.
