@@ -227,14 +227,23 @@ async function loadShared() {
 // can't load) people show as 'User 1234', characters with no user id their CHARS name ('White poodle').
 const feedNames = {};
 const nameOf = uid => { const ch = charOf_(uid); return feedNames[String(uid)] || (ch ? ch.name : null); };   // the feed's name first (the poodles too)
-function loadNames() {
+// The last names we got are kept on this phone (gmOfficeNames), so they show at once next time and survive a feed that
+// doesn't answer; a failed fetch is tried again (5 s, 15 s, 1 min, then every 5 min) rather than giving up for good
+// (2026-11-30: a phone showed ids in the camera view, its one fetch had failed).
+function namesShown_() { if (me) showWho(); if (aim.uid) setPicked(aim.uid); if (!$('again').classList.contains('hidden')) showAgain(); }
+try { Object.assign(feedNames, JSON.parse(store.get('gmOfficeNames') || '{}')); } catch (e) {}
+function loadNames(tries) {
+  tries = tries || 0;
   fetch(FEED_DEFAULT, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
-    if (!(j && Array.isArray(j.feed))) return;
-    for (const e of j.feed) if (e && e.name && e.user_id != null) feedNames[String(e.user_id)] = String(e.name).slice(0, 40);
-    if (me) showWho();
-    if (aim.uid) setPicked(aim.uid);
-    if (!$('again').classList.contains('hidden')) showAgain();
-  }).catch(() => {});
+    if (!(j && Array.isArray(j.feed))) throw new Error('no feed');
+    const got = {};
+    for (const e of j.feed) if (e && e.name && e.user_id != null) got[String(e.user_id)] = String(e.name).slice(0, 40);
+    if (!Object.keys(got).length) throw new Error('no names');
+    for (const k of Object.keys(feedNames)) delete feedNames[k];
+    Object.assign(feedNames, got);
+    store.set('gmOfficeNames', JSON.stringify(got));
+    namesShown_();
+  }).catch(() => { setTimeout(() => loadNames(tries + 1), [5000, 15000, 60000][tries] || 300000); });
 }
 function showWho() {
   const nm = nameOf(me.uid);
