@@ -38,7 +38,16 @@
   .btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--ink); font-weight: 500; }
   .or { text-align: center; color: var(--muted); margin: 14px 0; font-size: 0.9rem; }
   #newBtn { width: 100%; }
-  #aimBtn { width: 100%; margin-bottom: 8px; }
+  /* the camera button: first and biggest, shaped like a camera (body, viewfinder bump, lens) */
+  #aimBtn { width: 100%; margin-bottom: 12px; padding: 18px 12px 14px; border: 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink);
+    font-weight: 700; font-size: 1.05rem; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  #aimBtn:active { filter: brightness(0.93); }
+  #aimBtn .cam { position: relative; width: 112px; height: 76px; margin-top: 12px; border-radius: 14px; background: var(--accent-ink);
+    display: flex; align-items: center; justify-content: center; }
+  #aimBtn .cam::before { content: ""; position: absolute; top: -12px; left: 18px; width: 34px; height: 14px; border-radius: 6px 6px 0 0; background: var(--accent-ink); }
+  #aimBtn .cam::after { content: ""; position: absolute; top: 10px; right: 12px; width: 10px; height: 7px; border-radius: 2px; background: var(--accent); }
+  #aimBtn .lens { display: block; width: 46px; height: 46px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 5px var(--accent-ink) inset, 0 0 0 4px var(--accent); }
+  #aimBtn .lens::after { content: ""; display: block; width: 22px; height: 22px; margin: 12px; border-radius: 50%; background: var(--accent-ink); }
   /* ---- point the camera at the TV and pick someone */
   #aim { position: fixed; inset: 0; z-index: 50; background: #000; color: #fff; display: flex; flex-direction: column; gap: 10px;
     padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
@@ -146,15 +155,14 @@
   <h1>GM Office</h1>
   <p>Walk your character around the office TV and dress them up.</p>
   <div class="card">
-    <h2>Your user id</h2>
+    <button id="aimBtn" type="button" aria-label="Point your camera at the TV"><span class="cam" aria-hidden="true"><i class="lens"></i></span><span class="camtxt">Point your camera at the TV</span></button>
+    <button id="newBtn" class="btn ghost" type="button">I'm new here</button>
+    <div class="or">or type your user id</div>
     <form id="idForm" autocomplete="off">
       <input id="idInput" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="e.g. 1111" aria-label="User id">
       <button class="btn" type="submit">Go</button>
     </form>
     <div id="pickErr"></div>
-    <div class="or">or</div>
-    <button id="aimBtn" class="btn ghost" type="button">Point your camera at the TV</button>
-    <button id="newBtn" class="btn ghost" type="button">I'm new here</button>
     <div id="again" class="hidden">Last time: <button id="againBtn" type="button"></button></div>
   </div>
 </main>
