@@ -1,0 +1,6 @@
+f*.png
+shots/
+shots.json
+prof/
+*.pgm
+__pycache__/

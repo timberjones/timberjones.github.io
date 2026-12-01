@@ -762,10 +762,42 @@ $('switchBtn').addEventListener('click', showPick);
 // (AIM_MARKS, office px). We find those squares in the camera picture (1:1:3:1:1 dark/light
 // runs across and down, like a QR reader), map the picture to office px through them (a homography), and ask the
 // office who's under the crosshair ('pick'); the leading screen answers 'picked' with their id. Drag (or tap) to move
-// the crosshair. The whole TV has to be in the picture.
+// the crosshair. Close up, with only part of the TV in the picture, the furniture does the same job (findScene,
+// against a picture of the office rendered here once: buildRef); see locate.
 const aim = { on: false, ws: null, stream: null, ping: 0, loop: 0, marks: null, marksAt: 0, cross: null, H: null, uid: null, sentAt: 0, sent: null, proc: null };
 function aimSend(m) { try { if (aim.ws && aim.ws.readyState === 1) aim.ws.send(JSON.stringify(m)); } catch (e) {} }
+// The reference for findScene: the office page itself, rendered once in a hidden frame at the TV's size (1920 x 1080
+// device px, scale 4, nobody in, today's light), read back at 2 px per office px. Takes a couple of seconds; until
+// then (or if it fails) only the markers are used. Remade if it's over half an hour old (the light changes).
+const aimRef = { ref: null, at: 0, busy: false };
+function buildRef() {
+  if (aimRef.busy || (aimRef.ref && Date.now() - aimRef.at < 30 * 60e3)) return;
+  aimRef.busy = true;
+  const dpr = window.devicePixelRatio || 1, box = document.createElement('div'), fr = document.createElement('iframe');
+  box.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0.01;pointer-events:none;z-index:-1';
+  fr.style.cssText = `border:0;width:${1920 / dpr}px;height:${1080 / dpr}px`;
+  fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1;
+  let over = false;
+  const done = () => { if (over) return; over = true; aimRef.busy = false; box.remove(); };
+  fr.onload = () => setTimeout(() => {
+    try {
+      const w = fr.contentWindow, c = w.document.querySelector('canvas'), [OX, OY, sc] = w.eval('[OX, OY, scale]'), F = sc / 2;
+      const cw = c.width, d = c.getContext('2d').getImageData(0, 0, cw, c.height).data, W = Math.floor(cw / F), H = Math.floor(c.height / F), g = new Float32Array(W * H);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        let t = 0;
+        for (let b = 0; b < F; b++) for (let a = 0; a < F; a++) { const i = ((y * F + b) * cw + x * F + a) * 4; t += d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29; }
+        g[y * W + x] = t / (256 * F * F);
+      }
+      aimRef.ref = { g, W, H, k: 2, ox: OX, oy: OY }; aimRef.at = Date.now();
+    } catch (e) { console.warn('aim reference', e); }
+    done();
+  }, 1800);
+  setTimeout(done, 20000);
+  fr.src = 'gm-office.html?relay=0&people=0&scale=4&tv=0';
+  box.appendChild(fr); document.body.appendChild(box);
+}
 async function openAim() {
+  buildRef();
   $('aim').classList.remove('hidden'); $('aimTake').disabled = true; $('aimTake').textContent = 'Take control';
   $('aimMsg').textContent = 'Starting the camera…';
   Object.assign(aim, { on: true, marks: null, H: null, uid: null, cross: null, sent: null, hint: undefined, hintNext: undefined, hintN: 0, guideA: 1 });
@@ -816,17 +848,21 @@ function aimTick() {
   if (!aim.proc) aim.proc = document.createElement('canvas');
   const pc = aim.proc; if (pc.width !== pw || pc.height !== ph) { pc.width = pw; pc.height = ph; }
   const cx = pc.getContext('2d', { willReadFrequently: true }); cx.drawImage(v, 0, 0, pw, ph);
-  const found = findMarks(cx.getImageData(0, 0, pw, ph), pw, ph);
-  if (found) { aim.marks = found.pts.map(([x, y]) => [x / k, y / k]); aim.found = found.found; aim.marksAt = performance.now(); }
-  else if (performance.now() - aim.marksAt > 1200) aim.marks = null;   // keep the last find for a moment (a blurry frame)
+  const r = locate(cx.getImageData(0, 0, pw, ph), pw, ph, aimRef.ref);   // the furniture or the markers (see locate)
+  if (r) {
+    const H = r.H;   // processed px -> office px; then video px (processed = video x k)
+    aim.H = [H[0] * k, H[1] * k, H[2], H[3] * k, H[4] * k, H[5], H[6] * k, H[7] * k, H[8]];
+    aim.marks = r.found ? r.found.pts.map(([x, y]) => [x / k, y / k]) : null;
+    aim.tight = r.how === 'marks' ? r.n < 4 : r.n < 2;   // a rougher fit: only someone right under the crosshair
+    aim.marksAt = performance.now();
+  } else if (performance.now() - aim.marksAt > 1200) { aim.H = null; aim.marks = null; }   // keep the last find for a moment (a blurry frame)
   if (!aim.cross) aim.cross = [vw / 2, vh / 2];
-  aim.H = aim.marks ? homography(aim.marks.slice(0, 4), AIM_MARKS.slice(0, 4)) : null;   // any 4 of them fix it (they're all on one fit)
-  const hint = steadyHint(aimHint(!!aim.marks, vw, vh));   // (a fit held through a blurry frame counts)
+  const hint = steadyHint(aimHint(!!aim.H, vw, vh));   // (a fit held through a blurry frame counts)
   if (!aim.H) { if (aim.uid) setPicked(null); $('aimMsg').textContent = hint || 'Point the camera at the TV and line the office up with the outline.'; }
   else {
     const [ox, oy] = applyH(aim.H, aim.cross[0], aim.cross[1]), now = performance.now();
     const moved = !aim.sent || Math.hypot(ox - aim.sent[0], oy - aim.sent[1]) > 1.5;
-    if ((moved && now - aim.sentAt > 250) || now - aim.sentAt > 1500) { aim.sent = [ox, oy]; aim.sentAt = now; aimSend({ t: 'pick', x: ox, y: oy, tight: (aim.found || []).length < 4 }); }   // only 3 markers: the fit's rougher, so only someone right under the crosshair
+    if ((moved && now - aim.sentAt > 250) || now - aim.sentAt > 1500) { aim.sent = [ox, oy]; aim.sentAt = now; aimSend({ t: 'pick', x: ox, y: oy, tight: !!aim.tight }); }
     if (!aim.uid) $('aimMsg').textContent = 'Found the TV. Move the crosshair onto someone.' + (hint ? ' ' + hint : '');
   }
   drawAim();
@@ -837,6 +873,7 @@ function aimTick() {
 // worked-out ones that fall outside the picture say which way the TV runs off. No fit: the squares it did see.
 function aimHint(found, vw, vh) {
   const RUGS = [0, 1, 2, 3];   // the 4 corner markers (two rugs, the conference laptop, the lunch-table inlay)
+  if (found && !aim.marks) return '';   // found from the furniture: any view of the TV works
   if (found && aim.marks) {
     const pts = RUGS.map(q => aim.marks[q]), xs = pts.map(p => p[0] / vw), ys = pts.map(p => p[1] / vh), m = 0.02;
     const L = Math.min(...xs) < -m, R = Math.max(...xs) > 1 + m, T = Math.min(...ys) < -m, B = Math.max(...ys) > 1 + m;
@@ -902,6 +939,7 @@ function drawAimGuide(g, vr) {
   g.setLineDash([10, 7]); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.85)'; g.stroke();
   g.restore();
 }
+// @cv-begin: the picture reading (pure functions of the layout and the camera picture; tools/aim-qa runs them off the page)
 // QR-style finder squares: dark / light / dark / light / dark runs in a 1:1:3:1:1 ratio, across a row and down a
 // column through the same centre. Returns 4 centres [TL, TR, BL, BR] in picture px, or null.
 function findMarks(img, w, h) {
@@ -1090,6 +1128,256 @@ function homography(src, dst) {
   return A.map((row, i) => row[8] / row[i]).concat(1);
 }
 function applyH(H, x, y) { const z = H[6] * x + H[7] * y + 1; return [(H[0] * x + H[1] * y + H[2]) / z, (H[3] * x + H[4] * y + H[5]) / z]; }
+// ---- close range: the office's own furniture (2026-12-01)
+// Close to the TV the markers aren't all in the picture, so the phone also finds where it points from what's drawn
+// anyway: tables, desks, the washroom, the closet, the wall... each shows as a bright patch with a dark outline,
+// and its 4 corners alone fix the picture-to-office mapping. Which patch is which comes from a picture of the office
+// itself (ref: the office page rendered once on the phone, empty, at the TV's size; see buildRef): the same patches
+// found there, compared pixel by pixel, surroundings included. Look-alikes (the two 3 + 3 islands, the COO's and
+// CEO's desks) are told apart by what's around them, or by a second patch in the picture sitting where it really is.
+// Every fit, the markers' too, is checked against the reference before it's used. Nothing sure = nothing.
+// ref: { g: grey Float32Array, W, H, k: ref px per office px, ox, oy: office px of ref px 0 }.
+function readPicture(img, w, h) {   // grey, at about 640 px (the patches are big, and it's quick)
+  const f = Math.max(1, Math.round(Math.max(w, h) / 640)), W = Math.floor(w / f), H = Math.floor(h / f), d = img.data, g = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let s = 0;
+    for (let b = 0; b < f; b++) for (let a = 0; a < f; a++) { const i = ((y * f + b) * w + x * f + a) * 4; s += d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29; }
+    g[y * W + x] = s / (256 * f * f);
+  }
+  return { g, W, H, f };
+}
+// the bright patches (clearly lighter than around them), each with its 4 extreme corners (picture px)
+function brightPatches(g, W, H, minN) {
+  const n = W * H, IW = W + 1, S = new Float64Array(IW * (H + 1));
+  for (let y = 0; y < H; y++) { let row = 0; for (let x = 0; x < W; x++) { row += g[y * W + x]; S[(y + 1) * IW + x + 1] = S[y * IW + x + 1] + row; } }
+  const hist = new Uint32Array(256); for (let i = 0; i < n; i++) hist[Math.min(255, g[i] | 0)]++;
+  const pct = q => { let c = 0; for (let v = 0; v < 256; v++) { c += hist[v]; if (c > q * n) return v + 0.5; } return 255; }, p50 = pct(0.5), p97 = pct(0.97);
+  const r = Math.max(8, Math.round(Math.max(W, H) / 9)), bright = new Uint8Array(n), lo = p50, top = 0.12 * p97, floor = p97 * 0.72;
+  const XA = new Int32Array(W), XB = new Int32Array(W);
+  for (let x = 0; x < W; x++) { XA[x] = Math.max(0, x - r); XB[x] = Math.min(W, x + r + 1); }
+  for (let y = 0; y < H; y++) {
+    const ya = Math.max(0, y - r), yb = Math.min(H, y + r + 1), ra = ya * IW, rb = yb * IW, dy = yb - ya;
+    for (let x = 0; x < W; x++) {
+      const v = g[y * W + x];
+      if (v <= lo || v <= floor) continue;
+      const xa = XA[x], xb = XB[x], mean = (S[rb + xb] - S[ra + xb] - S[rb + xa] + S[ra + xa]) / ((xb - xa) * dy);
+      if (v > mean + 0.12 * p97 - 0.12 * mean) bright[y * W + x] = 1;
+    }
+  }
+  const lab = new Uint8Array(n), stack = new Int32Array(n), out = [];
+  for (let i0 = 0; i0 < n; i0++) {
+    if (!bright[i0] || lab[i0]) continue;
+    let cn = 0, edge = false, sp = 0, tlx = 0, tly = 0, tlv = 1e9, brx = 0, bry = 0, brv = -1e9, trx = 0, try_ = 0, trv = -1e9, blx = 0, bly = 0, blv = 1e9;
+    stack[sp++] = i0; lab[i0] = 1;
+    while (sp) {
+      const i = stack[--sp], y = (i / W) | 0, x = i - y * W, s1 = x + y, s2 = x - y;
+      cn++;
+      if (s1 < tlv) { tlv = s1; tlx = x; tly = y; } if (s1 > brv) { brv = s1; brx = x; bry = y; }
+      if (s2 > trv) { trv = s2; trx = x; try_ = y; } if (s2 < blv) { blv = s2; blx = x; bly = y; }
+      if (x === 0 || y === 0 || x === W - 1 || y === H - 1) { edge = true; }
+      if (x > 0 && bright[i - 1] && !lab[i - 1]) { lab[i - 1] = 1; stack[sp++] = i - 1; }
+      if (x < W - 1 && bright[i + 1] && !lab[i + 1]) { lab[i + 1] = 1; stack[sp++] = i + 1; }
+      if (y > 0 && bright[i - W] && !lab[i - W]) { lab[i - W] = 1; stack[sp++] = i - W; }
+      if (y < H - 1 && bright[i + W] && !lab[i + W]) { lab[i + W] = 1; stack[sp++] = i + W; }
+    }
+    const tl = [tlx, tly], br = [brx, bry], tr = [trx, try_], bl = [blx, bly];
+    if (cn < minN || edge) continue;
+    // the extreme pixels are pixel centres just inside the corners: push them out half a pixel
+    const q = [[tl[0] - 0.5, tl[1] - 0.5], [tr[0] + 0.5, tr[1] - 0.5], [br[0] + 0.5, br[1] + 0.5], [bl[0] - 0.5, bl[1] + 0.5]];
+    const L = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), top = L(q[0], q[1]), bot = L(q[3], q[2]), lef = L(q[0], q[3]), rig = L(q[1], q[2]);
+    if (Math.min(top, bot, lef, rig) < 5) continue;
+    const area = 0.5 * Math.abs((q[0][0] - q[2][0]) * (q[1][1] - q[3][1]) - (q[1][0] - q[3][0]) * (q[0][1] - q[2][1]));
+    out.push({ q, n: cn, asp: (top + bot) / (lef + rig), fill: cn / area });
+  }
+  return out;
+}
+const sampleG_ = (g, W, H, x, y) => {   // bilinear, NaN outside
+  if (!(x >= 0 && y >= 0 && x < W - 1 && y < H - 1)) return NaN;
+  const xi = x | 0, yi = y | 0, fx = x - xi, fy = y - yi, i = yi * W + xi;
+  return (g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) + (g[i + W] * (1 - fx) + g[i + W + 1] * fx) * fy;
+};
+// how alike the picture and the reference are at these office points (correlation, -1..1), through Hop (office ->
+// picture); points off the picture are skipped, and too few left = NaN
+function likeness(pic, pts, vals, Hop, minFrac, every) {
+  let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, c = 0;
+  const e = every || 1;
+  for (let k = 0, j = 0; k < pts.length; k += 2 * e, j += e) {
+    const [u, v] = applyH(Hop, pts[k], pts[k + 1]), a = sampleG_(pic.g, pic.W, pic.H, u, v);
+    if (a !== a) continue;
+    const b = vals[j]; sa += a; sb += b; saa += a * a; sbb += b * b; sab += a * b; c++;
+  }
+  if (c < Math.max(20 / e, (minFrac || 0) * vals.length / e)) return NaN;
+  const va = saa / c - (sa / c) ** 2, vb = sbb / c - (sb / c) ** 2;
+  return va > 1e-6 && vb > 1e-6 ? (sab / c - sa * sb / c / c) / Math.sqrt(va * vb) : NaN;
+}
+// likeness over the reference grid, only where the picture is (office -> picture: Hop); every: 1 point in every^2
+function gridLikeness(pic, G, Hop, every) {
+  const inv = invertH_(Hop);
+  if (!inv) return NaN;
+  let a0 = 1e9, b0 = 1e9, a1 = -1e9, b1 = -1e9;
+  for (const [u, v] of [[0, 0], [pic.W, 0], [pic.W, pic.H], [0, pic.H]]) {
+    const z = inv[6] * u + inv[7] * v + inv[8];
+    if (!(z > 0)) return NaN;   // the picture reaches past the horizon: no sensible fit
+    const x = (inv[0] * u + inv[1] * v + inv[2]) / z, y = (inv[3] * u + inv[4] * v + inv[5]) / z;
+    a0 = Math.min(a0, x); a1 = Math.max(a1, x); b0 = Math.min(b0, y); b1 = Math.max(b1, y);
+  }
+  const e = every || 1, i0 = Math.max(0, Math.floor((a0 - G.x0) / G.st)), i1 = Math.min(G.nx - 1, Math.ceil((a1 - G.x0) / G.st));
+  const j0 = Math.max(0, Math.floor((b0 - G.y0) / G.st)), j1 = Math.min(G.ny - 1, Math.ceil((b1 - G.y0) / G.st));
+  let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, c = 0;
+  const H = Hop, g = pic.g, W = pic.W, PH = pic.H;
+  for (let j = j0; j <= j1; j += e) {
+    const y = G.y0 + j * G.st;
+    for (let i = i0; i <= i1; i += e) {
+      const b = G.vals[j * G.nx + i];
+      if (b !== b) continue;
+      const x = G.x0 + i * G.st, z = H[6] * x + H[7] * y + 1, u = (H[0] * x + H[1] * y + H[2]) / z, v = (H[3] * x + H[4] * y + H[5]) / z;
+      if (!(u >= 0 && v >= 0 && u < W - 1 && v < PH - 1)) continue;
+      const xi = u | 0, yi = v | 0, fx = u - xi, fy = v - yi, k = yi * W + xi;
+      const a = (g[k] * (1 - fx) + g[k + 1] * fx) * (1 - fy) + (g[k + W] * (1 - fx) + g[k + W + 1] * fx) * fy;
+      sa += a; sb += b; saa += a * a; sbb += b * b; sab += a * b; c++;
+    }
+  }
+  if (c < 60 / e) return NaN;
+  const va = saa / c - (sa / c) ** 2, vb = sbb / c - (sb / c) ** 2;
+  return va > 1e-6 && vb > 1e-6 ? (sab / c - sa * sb / c / c) / Math.sqrt(va * vb) : NaN;
+}
+// The reference's own patches (once): corners in office px, and a template of each with a little of its surroundings
+function refPatches(ref) {
+  if (ref.patches) return ref.patches;
+  const toO = ([x, y]) => [x / ref.k - ref.ox, y / ref.k - ref.oy], val = (x, y) => sampleG_(ref.g, ref.W, ref.H, (x + ref.ox) * ref.k, (y + ref.oy) * ref.k);
+  ref.patches = brightPatches(ref.g, ref.W, ref.H, 12 * ref.k * ref.k).map(p => {
+    const q = p.q.map(toO), xs = q.map(c => c[0]), ys = q.map(c => c[1]), m = 3;
+    const x0 = Math.min(...xs) - m, x1 = Math.max(...xs) + m, y0 = Math.min(...ys) - m, y1 = Math.max(...ys) + m;
+    const st = Math.max(0.5, Math.sqrt((x1 - x0) * (y1 - y0) / 700)), pts = [], vals = [];
+    for (let y = y0; y < y1; y += st) for (let x = x0; x < x1; x += st) { const v = val(x, y); if (v === v) { pts.push(x, y); vals.push(v); } }
+    return { q, asp: p.asp, fill: p.fill, pts, vals: Float32Array.from(vals) };
+  });
+  // a regular grid over the whole office (1.5 office px), for checking a whole fit
+  const st = 1.5, x0 = -44, y0 = -20, nx = Math.floor((GX * C8 + 44) / st), ny = Math.floor((GY * C8 + 20) / st), gv = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) gv[j * nx + i] = val(x0 + i * st, y0 + j * st);
+  ref.grid = { x0, y0, st, nx, ny, vals: gv };
+  return ref.patches;
+}
+// a whole fit (picture px of the full frame -> office px) checked against the reference: correlation over what the
+// picture shows of the office (NaN: too little of it in the picture)
+function checkFit(pic, ref, Hpo) {
+  refPatches(ref);
+  const s = pic.f, Hs = Hpo.slice(), inv = invertH_(Hs);
+  if (!inv) return NaN;
+  const Hop = [inv[0] / s, inv[1] / s, (inv[2] - (s - 1) / 2) / s, inv[3] / s, inv[4] / s, (inv[5] - (s - 1) / 2) / s, inv[6], inv[7], inv[8]].map(v => v / inv[8]);
+  return gridLikeness(pic, ref.grid, Hop, 1);
+}
+function invertH_(m) {
+  const [a, b, c, d, e, f, g, h, i] = m, A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
+  if (Math.abs(det) < 1e-12) return null;
+  return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
+}
+// Where is the picture pointing, from the furniture? { H: full-frame picture px -> office px, n, sc } or null.
+function findScene(pic, ref) {
+  const RP = refPatches(ref), { g, W, H } = pic;
+  const mine = brightPatches(g, W, H, Math.max(100, W * H / 500)), hyps = [];
+  mine.forEach((p, ci) => {
+    for (let ri = 0; ri < RP.length; ri++) {
+      const r = RP[ri];
+      if (Math.abs(Math.log(p.asp / r.asp)) > 0.35 || Math.abs(p.fill - r.fill) > 0.22) continue;
+      const Hop = homography(r.q, p.q);   // office -> picture
+      if (!Hop) continue;
+      if (!(likeness(pic, r.pts, r.vals, Hop, 0.85, 5) > 0.4)) continue;   // a quick look first (1 point in 5)
+      const sc = likeness(pic, r.pts, r.vals, Hop, 0.85);
+      if (sc > 0.55) hyps.push({ ci, ri, p, r, Hop, sc });
+    }
+  });
+  findScene.seen = hyps.length;
+  if (!hyps.length) return null;
+  // Every way to read the picture: one patch taken as itself, plus each other patch that lands where its own
+  // reference patch should by that first one's mapping. The most (and best-matching) wins, if nothing else comes close.
+  const byScore = hyps.slice().sort((a, b) => b.sc - a.sc);
+  const plans = hyps.map(a => {
+    const got = [a], used = new Set(['c' + a.ci, 'r' + a.ri]);
+    for (const b of byScore) {
+      if (used.has('c' + b.ci) || used.has('r' + b.ri)) continue;
+      const size = Math.hypot(b.p.q[0][0] - b.p.q[2][0], b.p.q[0][1] - b.p.q[2][1]);
+      if (b.r.q.every((o, k) => { const [u, v] = applyH(a.Hop, o[0], o[1]); return Math.hypot(u - b.p.q[k][0], v - b.p.q[k][1]) < 0.15 * size; })) { got.push(b); used.add('c' + b.ci); used.add('r' + b.ri); }
+    }
+    return { got, total: got.reduce((s, h) => s + h.sc, 0), key: got.map(h => h.ci + ':' + h.ri).sort().join(',') };
+  });
+  plans.sort((p, q) => q.total - p.total);
+  // The top few readings, each judged on the whole picture (patches alone can line up at the wrong size: the
+  // offices' windows repeat), best first. Another reading that puts the picture somewhere else and matches nearly as
+  // well: the picture can't tell (look-alikes), so no guess.
+  const fitOf = got => {
+    const so = [], sp = [];
+    for (const h of got) h.r.q.forEach((o, k) => { so.push(o); sp.push(h.p.q[k]); });
+    const Hop = got.length > 1 ? homographyLS(so, sp) : homography(so, sp);   // office -> picture
+    return Hop ? { Hop, v: gridLikeness(pic, ref.grid, Hop, 2) } : null;
+  };
+  const tried = [], keys = new Set();
+  for (const p of plans) {
+    if (keys.has(p.key)) continue;
+    keys.add(p.key);
+    const r = fitOf(p.got);
+    if (r && r.v === r.v) tried.push({ p, ...r });
+    if (keys.size >= 5) break;
+  }
+  tried.sort((a, b) => b.v - a.v);
+  if (!tried.length) return null;
+  const best = tried[0];
+  const c0 = applyH(invertH_(best.Hop).map((v, _, a) => v / a[8]), W / 2, H / 2);
+  for (const t of tried.slice(1)) {
+    const c1 = applyH(invertH_(t.Hop).map((v, _, a) => v / a[8]), W / 2, H / 2);
+    if (Math.hypot(c1[0] - c0[0], c1[1] - c0[1]) > 8 && t.v > best.v - 0.1) { findScene.why = 'unsure'; return null; }
+  }
+  const Hop = refineFit_(pic, ref, best.Hop);
+  const fit = gridLikeness(pic, ref.grid, Hop, 1), inv = invertH_(Hop);
+  if (!(fit > (findScene.min != null ? findScene.min : 0.55)) || !inv) { findScene.why = 'check ' + (fit === fit ? fit.toFixed(2) : '-'); return null; }
+  const f = pic.f, Hp = mulH_(inv, [1 / f, 0, -(f - 1) / (2 * f), 0, 1 / f, -(f - 1) / (2 * f), 0, 0, 1]);   // full frame px -> office px
+  return { H: Hp.map(v => v / Hp[8]), n: best.p.got.length, sc: best.p.total, fit };
+}
+const mulH_ = (A, B) => [0, 1, 2].flatMap(r => [0, 1, 2].map(c => A[r * 3] * B[c] + A[r * 3 + 1] * B[3 + c] + A[r * 3 + 2] * B[6 + c]));
+// Fine-tune a fit (office -> picture): move the picture spots of 4 office points around what's in view by a pixel or
+// less, keeping whatever matches the reference better (corners read off a blurry, half-hidden table can be a bit off)
+function refineFit_(pic, ref, Hop) {
+  const inv = invertH_(Hop);
+  if (!inv) return Hop;
+  const corners = [[0, 0], [pic.W, 0], [pic.W, pic.H], [0, pic.H]].map(([u, v]) => applyH(inv.map(x => x / inv[8]), u, v));
+  const A = corners.map(([x, y], k) => { const [cx, cy] = applyH(inv.map(x => x / inv[8]), pic.W / 2, pic.H / 2); return [cx + (x - cx) * 0.6, cy + (y - cy) * 0.6]; });   // 4 office points well inside the picture
+  const area = Math.abs((A[2][0] - A[0][0]) * (A[2][1] - A[0][1])), every = Math.max(1, Math.round(Math.sqrt(area / (ref.grid.st * ref.grid.st) / 1500)));
+  const like = H => gridLikeness(pic, ref.grid, H, every);
+  let P = A.map(([x, y]) => applyH(Hop, x, y)), best = like(Hop);
+  if (!(best === best)) return Hop;
+  for (const d of [1, 0.5]) for (let it = 0, better = true; better && it < 2; it++) {
+    better = false;
+    for (let k = 0; k < 4; k++) for (const [dx, dy] of [[d, 0], [-d, 0], [0, d], [0, -d]]) {
+      const Q = P.map(p => p.slice()); Q[k][0] += dx; Q[k][1] += dy;
+      const Hq = homography(A, Q); if (!Hq) continue;
+      const v = like(Hq);
+      if (v > best) { best = v; P = Q; Hop = Hq; better = true; }
+    }
+  }
+  return Hop;
+}
+// Where is the picture pointing? img: the camera frame (ImageData), w x h; ref: see findScene (null until it's made).
+// The furniture first (any distance, and quick); far off (the office small in the picture: an office px under 3
+// picture px) the markers are sharper, so they're tried too and win if the reference agrees with them. Returns
+// { H: picture px -> office px, how: 'scene' | 'marks', n: patches / markers used, found: markers } or null.
+function locate(img, w, h, ref) {
+  const pic = ref ? readPicture(img, w, h) : null;
+  let sc = null;
+  if (pic) {
+    sc = findScene(pic, ref);
+    if (sc) {
+      const [a, b] = applyH(sc.H, w / 2, h / 2), [c, d] = applyH(sc.H, w / 2 + 3, h / 2);
+      if (Math.hypot(c - a, d - b) < 1 || sc.fit > 0.75) return { H: sc.H, how: 'scene', n: sc.n };   // close enough, or a sure match: done
+    }
+  }
+  const found = findMarks(img, w, h);
+  if (found) {
+    const H = homography(found.pts.slice(0, 4), AIM_MARKS.slice(0, 4));
+    if (H && (!pic || checkFit(pic, ref, H) > 0.35)) return { H, how: 'marks', n: found.found.length, found };
+  }
+  return sc ? { H: sc.H, how: 'scene', n: sc.n } : null;
+}
+// @cv-end
 $('aimBtn').addEventListener('click', () => {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('pickErr').textContent = 'This browser cannot use the camera here. Type the id instead.'; return; }
   openAim();
