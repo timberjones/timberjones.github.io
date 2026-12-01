@@ -956,6 +956,10 @@ CHARS['8100201'] = { kind: 'dog', k: 1, name: 'Brown poodle', coat: ['#8a5a32', 
 CHARS['8100300'] = { kind: 'janitor', name: 'the janitor', look: { hair: '#9aa4b0', skin: 2, shirt: '#4f6d8f', pants: '#3a3f55', style: 'short', beard: true } };   // the night janitor
 const charOf_ = uid => CHARS[String(uid)] || null;
 // @shared-end
+// Account managers talk in ALL CAPS. The AM desks (role 'am') already do; these AMs have no desk of their own and turn
+// up at a spare desk (see assignSpare_) or as a visitor, so they're picked out by user id (2026-12-01).
+const AM_UIDS = new Set(['2472', '2730']);
+const loud_ = w => w.role === 'am' || !!(w.v && w.v.uid && AM_UIDS.has(baseUid_(w.v.uid)));
 function makeWorker_(seat, i, role, lazyLook) {
   role = role || seat.role;
   const R0 = ROLES[role];
@@ -2104,7 +2108,7 @@ function sayLine_(w, text, force) {
   if (!CHAT || w.hidden) return;
   const cur = speakingNow_(w);
   if (!force && cur && cur.t < 2.5) return;
-  if (w.role === 'am') text = text.toUpperCase();
+  if (loud_(w)) text = text.toUpperCase();
   say_(w, text, 3 + text.length * 0.06, true);
 }
 // ---------------------------------------------------------------- the night janitor (after dark, once everyone's gone)
@@ -3506,7 +3510,7 @@ function greet_(w, kind) {
   if (!CHAT || w.talk <= 0 || w.hidden) return;                  // interns and HR don't talk
   const lines = speechFor_(kind);
   let text = pick(lines.length ? lines : GREETINGS[kind]);
-  if (w.role === 'am') text = text.toUpperCase();                 // account managers are loud
+  if (loud_(w)) text = text.toUpperCase();                 // account managers are loud
   say_(w, text, 3 + text.length * 0.06, true);
 }
 function speechFor_(uid) {
@@ -3545,7 +3549,7 @@ function talkFor_(uid) {
   if (!lines.length && w.talk > 0 && w.role !== 'product') lines = speechFor_('all');
   if (!lines.length) return;
   w.talkT = TIME;
-  let text = pick(lines); if (w.role === 'am') text = text.toUpperCase();
+  let text = pick(lines); if (loud_(w)) text = text.toUpperCase();
   say_(w, text, 5 + text.length * 0.08, true);
 }
 function sayRandom() {
@@ -3569,7 +3573,7 @@ function sayRandom() {
   for (let k = 0; k < 8; k++) { [w, text] = weighted(pools)(); if (text !== lastText && !speakingNow_(w)) break; }
   if (speakingNow_(w)) return false;   // everyone with something to say is already talking
   lastText = text;
-  if (w.role === 'am') text = text.toUpperCase();   // account managers are loud: ALL CAPS
+  if (loud_(w)) text = text.toUpperCase();   // account managers are loud: ALL CAPS
   say_(w, text, 5 + text.length * 0.08);   // long enough to notice and read from a distance
   return true;
 }
@@ -4496,7 +4500,7 @@ function placeWatch_(w) {
   const lines = speechFor_(baseUid_(w.v.uid) + '@' + place);
   if (!lines.length || (!w.ctl && rand() > 0.6)) return;
   t[place] = TIME;
-  let text = pick(lines); if (w.role === 'am') text = text.toUpperCase();
+  let text = pick(lines); if (loud_(w)) text = text.toUpperCase();
   say_(w, text, 4, true);
 }
 function cfoWatch_(w) {
@@ -4524,7 +4528,7 @@ function poke_(w) {
   const any = () => CLICK_LINES[Math.floor(Math.random() * CLICK_LINES.length)];   // Math.random: leave the seeded sim untouched
   let text = any();
   for (let k = 0; k < 4 && speakingNow_(w) && speakingNow_(w).text === text; k++) text = any();   // no repeat on a double click
-  if (w.role === 'am') text = text.toUpperCase();   // account managers are loud
+  if (loud_(w)) text = text.toUpperCase();   // account managers are loud
   say_(w, text, 3 + text.length * 0.06, true);
 }
 addEventListener('keydown', e => {
