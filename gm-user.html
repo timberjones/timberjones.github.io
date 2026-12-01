@@ -271,7 +271,7 @@ function knownSeat(uid) {   // [seat, default look] for an id the office knows, 
 const SEX_STYLES = { m: ['short', 'spiky'], f: ['long', 'bun'] };
 function startLook(uid) {
   if (uid === DOG_ID) return Object.assign({}, DOG_LOOK);   // easter egg: 101 Dalmatians
-  const k = knownSeat(uid), base = k && k[1] ? k[1] : randomLook();
+  const k = knownSeat(uid), base = k && k[1] ? k[1] : charLook.get(uid) || randomLook();   // picked with the camera: the look the TV had
   const l = Object.assign({ hat: null, beard: false, goatee: false, moustache: false, glasses: false, build: null }, base);
   if (!l.sex) l.sex = SEX_STYLES.f.includes(l.style) ? 'f' : 'm';
   return l;
@@ -777,7 +777,7 @@ async function openAim() {
   try { await v.play(); } catch (e) {}
   try {
     const ws = new WebSocket(RELAY_URL + '?v=2'); aim.ws = ws;
-    ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } if (m && m.t === 'picked' && aim.H) { if (m.uid && m.look && charOf_(m.uid)) charLook.set(m.uid, m.look); setPicked(m.uid); } };
+    ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } if (m && m.t === 'picked' && aim.H) { if (m.uid && m.look && !m.look.dog) charLook.set(m.uid, m.look); setPicked(m.uid); } };
   } catch (e) {}
   $('aimMsg').textContent = 'Point the camera at the TV and line the office up with the outline.';
   const next = () => { if (!aim.on) return; try { aimTick(); } catch (e) { console.warn(e); } aim.loop = setTimeout(next, 120); };   // one frame at a time (slow phones)

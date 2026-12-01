@@ -207,6 +207,7 @@ function fetchFeed() {   // resolves true = got it (or nothing to do), false = t
   return req.then(j => {
     if (!(j && j.ok && Array.isArray(j.feed))) return false;   // keep the last good feed + weather
     feed = j;
+    rosterNow_();   // the feed lists the office folks: the random-look desks become them (see assignSpare_)
     const wx = j.weather && j.weather.now;
     if (!weatherForced && WEATHERS.includes(wx) && wx !== weather) { weather = wx; exteriorDirty = true; }
     return true;
@@ -1055,6 +1056,39 @@ function closedDay_(key) {
 }
 const dayNum_ = key => { const [y, m, d] = key.split('-').map(Number); return (y * 12 + m) * 31 + d; };
 const away_ = (role, key) => AWAY.some(a => a.roles.includes(role) && dayNum_(key) >= dayNum_(a.from) && dayNum_(key) < dayNum_(a.back));
+// The random-look desks (no user id in KNOWN) go to office folks with no seat of their own: people in the feed (the
+// sheet's Office Folks tab, with a name) who aren't in KNOWN. Picked at random each day, seeded by the date and the
+// list, so every screen agrees. More desks than folks: the rest stay random looks (2026-12-01).
+const anonDesks = workers.filter(w => !w.visitor && !w.overflow && !w.floater && w.role !== 'hr' && deskSeats.includes(w.home) && !w.variants.some(v => v.uid));
+anonDesks.forEach(w => { w.anonV = w.v; });
+const spareVs = {};   // uid -> their variant (look + sprites), built once
+let spareKey = '';
+function spareFolks_() {
+  if (!feed) return [];
+  const seated = new Set();
+  Object.values(KNOWN).forEach(list => list.forEach(p => { if (p.uid) seated.add(String(p.uid)); }));
+  return feed.feed.filter(e => e && e.name && e.user_id != null).map(e => String(e.user_id))
+    .filter((u, i, a) => a.indexOf(u) === i && !seated.has(u) && !charOf_(u) && u !== DOG_ID).sort();
+}
+function assignSpare_() {
+  const folks = spareFolks_(), key = zoneDay().key + '|' + folks.join(',');
+  if (key === spareKey) return;
+  spareKey = key;
+  let s = 0; for (const ch of key) s = (Math.imul(s, 31) + ch.charCodeAt(0)) | 0;
+  const r = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const shuffle = a => a.map(x => [r(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
+  const desks = shuffle(anonDesks), ppl = shuffle(folks);
+  desks.forEach((w, i) => {
+    if (w.ctl) return;   // someone's driving it right now: it keeps who it is
+    const uid = ppl[i];
+    let v = w.anonV;
+    if (uid) {
+      if (!spareVs[uid]) { const look = looks[uid] || seededLook_(uid); spareVs[uid] = { uid, dogOwner: false, look, frames: framesFor_(look) }; }
+      v = spareVs[uid];
+    }
+    w.variants = [v]; w.v = v; w.look = v.look; w.frames = v.frames;
+  });
+}
 let rosterKey = '';
 let liveCount = null;  // { day, n, pm: { n, h } } from the relay
 let liveToday = false;   // there's a live count for today: the people it counted are in now (2026-10-08), see wantPresent
@@ -1065,7 +1099,8 @@ function pickRoster() {
   const pm = lc && lc.pm ? lc.pm : null;
   const ns = lc ? [lc.n, pm && pm.n].filter(v => v != null) : [];
   const live = ns.length ? Math.max(...ns) : null;
-  const key = z.key + '|' + live + '|' + (pm ? pm.n + '@' + pm.h : '');
+  assignSpare_();   // who sits at the random-look desks today (needs the feed: until then they stay random)
+  const key = z.key + '|' + live + '|' + (pm ? pm.n + '@' + pm.h : '') + '|' + spareKey;
   if (key === rosterKey) return;
   rosterKey = key;
   workers.forEach(w => { if (w.out0 == null) w.out0 = w.out; w.out = w.out0; });   // undo yesterday's wind-down
@@ -4048,7 +4083,7 @@ function onRelay_(m) {
   if (m.t === 'trivia') { triviaBest = m; return; }
   if (m.t === 'pick') {   // point-and-pick: who's under that phone's crosshair (and, for someone with no user id, their look for the phone)
     if (syncMode === 'follow' || typeof m.r !== 'string') return;
-    const uid = pickAt_(+m.x, +m.y, !!m.tight), ch = uid && charOf_(uid), hit = ch && ch.kind === 'person' ? workerOf_(uid) : null;
+    const uid = pickAt_(+m.x, +m.y, !!m.tight), ch = uid && charOf_(uid), hit = uid && (!ch || ch.kind === 'person') ? workerOf_(uid) : null;   // people's looks too (an office folk at a spare desk starts as the TV shows them)
     relaySend_({ t: 'picked', r: m.r, uid, look: hit ? hit[0].look : undefined });
     return;
   }
