@@ -2651,6 +2651,9 @@ function buildLayers() {
   R(wx1 - 12, wy1 - 17, 9, 9, OUT); R(wx1 - 11, wy1 - 16, 8, 7, '#ffffff'); R(wx1 - 10, wy1 - 15, 6, 5, '#dce6ec'); P(wx1 - 11, wy1 - 16, OUT); P(wx1 - 11, wy1 - 10, OUT);
   R(wx0 + 13, wy0, 6, 7, OUT); R(wx0 + 14, wy0 + 1, 4, 5, '#6b727c'); R(wx0 + 14, wy0 + 1, 4, 1, '#9aa4b0'); R(wx0 + 15, wy0 + 2, 2, 1, '#4a433d');   // garbage can on the top wall, right of the door
   for (const d of ROOM_DOORS) { R(d.x * C8 + 1, by - 1, 6, 4, OUT); R(d.x * C8 + 2, by, 4, 3, '#9a6a3c'); P(d.x * C8 + 5, by + 1, '#e9c46a'); }
+  // the office TV (this very screen): on the washroom's outside wall between its door and the kitchen, screen facing up
+  // into the office, so from here we see its back and the lit edge of the screen along its top
+  { const tx = 182, tw = 26; R(tx - 1, by - 5, tw + 2, 6, OUT); R(tx, by - 4, tw, 4, '#2b2e36'); R(tx, by - 4, tw, 1, '#9cc0ea'); R(tx + 1, by - 3, tw - 2, 1, '#3a3e48'); R(tx + tw / 2 - 3, by - 1, 6, 1, '#1e2028'); }
   // outer walls
   const WALL = '#efe6d5';
   R(45, 0, 3, 24 * C8, OUT); R(46, 0, 2, 24 * C8, WALL);
