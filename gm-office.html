@@ -107,14 +107,14 @@ const C8 = 8, GX = 48, GY = 28;          // 8px grid cells; x 0-5 is the entranc
 // office spot is under its crosshair, on any size of screen. A runner rug in the CFO's office; the conference table
 // itself (a thick walnut rim top and bottom, the white top, a dark laptop between a phone and a mug); a rug at the
 // entrance; a round tray with a plant on the dining table (made 4 cells wide for it) (2026-11-27). Any shape works:
-// the bands only have to be right across and down through the middle. Daytime extras: the three office windows
-// (thick dark mullions either side of a narrow middle pane with a hanging plant in it, the glass light with the sky);
-// after dark they're just not seen, and the phone does with whichever markers it finds (any 3 or more).
-const AIM_MARKS = [[80.5, 46], [288.5, 36], [22.5, 207], [320.5, 184.5], [81.5, -11.5], [153.5, -11.5], [225.5, -11.5]];
-const AIM_KIND = ['rug', 'table', 'rug', 'inlay', 'window', 'window', 'window'];
+// the bands only have to be right across and down through the middle. (The three office windows were daytime
+// markers too, with hanging plants; back to plain panes like the conference room's on 2026-12-01: the phone also
+// reads the furniture now, see gm-user.html findScene.) The phone uses any 3 or more of these.
+const AIM_MARKS = [[80.5, 46], [288.5, 36], [22.5, 207], [320.5, 184.5]];
+const AIM_KIND = ['rug', 'table', 'rug', 'inlay'];
 const AIM_MOD = 3;   // pattern module across, office px: a rug is 9 modules (27 px) with its fringe; the inlay is 7 (21 px)
-const AIM_MOD_Y = [2, 3, 3, 3, 2, 2, 2];   // ...and down: only the CFO's is a runner (2 px modules): that's all the floor between his desk and the glass
-const AIM_FRINGE = [1, 0, 0.5, 0, 0, 0, 0];   // a rug's light edge, in modules (the entrance one is thin: the hallway is only 26 px deep)
+const AIM_MOD_Y = [2, 3, 3, 3];   // ...and down: only the CFO's is a runner (2 px modules): that's all the floor between his desk and the glass
+const AIM_FRINGE = [1, 0, 0.5, 0];   // a rug's light edge, in modules (the entrance one is thin: the hallway is only 26 px deep)
 const AIM_DARK = '#6a4128', AIM_DARK2 = '#78492e';   // the markers' dark wood   // ...and down: runners (2 px modules) where there's only that much room
 const WALK = 30;                          // px per second
 const OUT = params.get('style') === 'classic' ? '#1a1c3a' : '#33251f';   // outline: warm dark brown (cozy style); classic = navy
@@ -2677,19 +2677,9 @@ function buildLayers() {
 
   // window frames on top of the sky
   wallFG = canvas(bg.width, bg.height); g = wallFG.getContext('2d', RD); g.translate(BGX, BGY);
-  WINDOWS.forEach(({ x, y, w, h }, wi) => {
+  WINDOWS.forEach(({ x, y, w, h }) => {
     R(x - 2, y - 2, w + 4, h + 4, OUT); g.clearRect(x, y, w, h);
     R(x - 1, y - 1, w + 2, 1, '#2b2f3a'); R(x - 1, y + h, w + 2, 1, '#2b2f3a'); R(x - 1, y, 1, h, '#2b2f3a'); R(x + w, y, 1, h, '#2b2f3a');
-    const mk = AIM_KIND.indexOf('window') + wi;
-    if (AIM_KIND[mk] === 'window') {   // a point-and-pick marker (daytime): three panes, a small hanging plant in the narrow middle one
-      const c = Math.round(AIM_MARKS[mk][0] - 4.5), top = y + 2;   // c: the plant's left edge (9 wide); top: its first row (7 tall)
-      R(x, y + h - 1, w, 1, '#2b2f3a');                                          // a heavier bottom rail (the sill takes the frame's outer line)
-      R(c - 6, y, 3, h, '#2b2f3a'); R(c + 12, y, 3, h, '#2b2f3a');               // thick mullions, a pane's width (3) either side of the plant
-      P(c + 1, y, '#5a5048'); P(c + 7, y, '#5a5048'); P(c + 1, y + 1, '#5a5048'); P(c + 7, y + 1, '#5a5048');   // its hanging cords
-      R(c, top, 9, 3, '#2e5a33'); R(c + 1, top, 7, 1, '#3b6b3e'); P(c + 4, top + 1, '#3b6b3e'); P(c + 2, top + 2, '#264a2b'); P(c + 6, top + 2, '#264a2b');   // leaves
-      R(c, top + 3, 9, 4, '#5a3a26'); R(c, top + 3, 9, 1, '#6e4a32'); R(c + 1, top + 6, 7, 1, '#4a2f20');   // the pot
-      return R(x - 3, y + h + 1, w + 6, 2, '#e3d8c4'), R(x - 3, y + h + 3, w + 6, 1, OUT);
-    }
     const panes = Math.max(2, Math.round(w / 15));
     for (let k = 1; k < panes; k++) R(Math.round(x + k * w / panes), y, 1, h, '#2b2f3a');
     R(x, y + 5, w, 1, '#2b2f3a');
