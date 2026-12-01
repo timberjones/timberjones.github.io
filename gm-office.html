@@ -558,7 +558,11 @@ function hairMods(r, view, m) {
   if (m.costume && COSTUME_MODS[m.costume]) COSTUME_MODS[m.costume](s, view, (j, i) => r[j] && r[j][i]);
   if (m.style === 'bun') { if (view === 'right') { s(0, 3, 'h'); s(0, 4, 'h'); } else { s(0, 5, 'h'); s(0, 6, 'h'); } }
   if (m.style === 'spiky') { s(0, 3, 'h'); s(0, 6, 'h'); s(0, 8, 'h'); }
-  if (m.hat) {   // baseball cap: crown over the hair, bill out front ('c' = cap colour)
+  if (m.hat && m.beanie) {   // knit beanie ('c' = its colour): pulled down to the brows and over the ears, a little peak on top, no bill
+    const cap = j => { if (r[j]) for (let i = 0; i < r[j].length; i++) if (r[j][i] === 'h') r[j][i] = 'c'; };
+    [0, 1, 2, 3, 4].forEach(cap); s(0, 5, 'c'); s(0, 6, 'c');
+    if (view === 'up') cap(5);
+  } else if (m.hat) {   // baseball cap: crown over the hair, bill out front ('c' = cap colour)
     const cap = j => { if (r[j]) for (let i = 0; i < r[j].length; i++) if (r[j][i] === 'h') r[j][i] = 'c'; };
     if (view === 'down') { [0, 1, 2, 3].forEach(cap); for (let i = 2; i <= 9; i++) s(4, i, 'c'); }
     else if (view === 'up') [0, 1, 2, 3, 4].forEach(cap);
@@ -923,7 +927,7 @@ const KNOWN = {
   'am-1': [{ uid: 2474, look: { hair: '#6b4a2a', skin: 0, shirt: '#5b6a95', pants: '#2f3a5c', style: 'short', build: 'tall', moustache: true } }],   // tall, brown hair, moustache; top of the left wall desk
   'am-4': [{ uid: 2726, look: { hair: '#e3c26a', skin: 0, shirt: '#22b573', pants: '#3a3f55', style: 'short' } }],   // blonde, medium height; bottom of the left wall desk
   'am-2': [{ uid: 2104, look: { hair: '#6b4a2a', skin: 0, shirt: '#f3ecdf', pants: '#3a3f55', style: 'short', build: 'tall' } }],   // brown hair, white shirt, tall
-  'am-3': [{ uid: 2411, look: { hair: '#8a5a32', skin: 0, shirt: '#5b6a95', pants: '#2f3a5c', style: 'short' } }],   // white male
+  'am-3': [{ uid: 2411, look: { hair: '#8a5a32', skin: 0, shirt: '#5b6a95', pants: '#2f3a5c', style: 'short', hat: '#2a2238', beanie: true } }],   // Connor: white male, wears a beanie
   'am-float': [{ uid: 1430, look: { hair: '#3a2a20', skin: 0, shirt: '#3b6fd6', pants: '#2f3a5c', style: 'short' } }],   // AM with no desk: CEO's second desk when free (see amFloater)
   'buyer-float': [{ uid: 1425, look: { hair: '#1a1a24', skin: 3, shirt: '#f3ecdf', pants: '#ece6da', shoes: '#e4ded2', style: 'long' } }],   // long dark hair, very tan, all white; buyer with no desk (see buyerFloater)
   'floater': [{ uid: 1426, look: { hair: '#6b4a2a', skin: 0, shirt: '#d97757', pants: '#2f3a5c', style: 'long' } }],   // no seat: see ROLES.floater
