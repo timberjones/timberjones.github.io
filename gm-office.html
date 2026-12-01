@@ -693,7 +693,7 @@ const CEO_SIDE_DESK = addSeat(30, 6, 'right', 'desk');                // CEO off
 const islandCount = { 'co-op': 0, intern: 0, buyer: 0 };
 // islands: left one co-ops (left side) and interns (right side), both the quiet intern role; then plant buyers
 for (const [l, r, role, preL, preR] of [[14, 18, 'intern', 'co-op', 'intern'], [24, 28, 'buyer', 'buyer', 'buyer'], [34, 38, 'buyer', 'buyer', 'buyer']])
-  for (const y of [11, 13, 15]) {
+  for (const y of l === 14 ? [10, 12, 14] : [11, 13, 15]) {   // the left island has a 4th row (row 16), added below
     const pt = l === 34 && y === 15;   // right-most island, bottom-left seat: product + tech, with an extra monitor
     deskSeats.push(addSeat(l, y, 'right', 'desk', pt ? { role: 'product', code: 'product-1', extraMon: true } : { role, code: preL + '-' + (++islandCount[preL]) }));
     deskSeats.push(addSeat(r, y, 'left', 'desk', { role, code: preR + '-' + (++islandCount[preR]) }));
@@ -703,6 +703,12 @@ for (const [l, r, role, preL, preR] of [[14, 18, 'intern', 'co-op', 'intern'], [
 // bar table: 2 stools, each with a monitor; the top one is a real work station, the second sits unused
 deskSeats.push(addSeat(46, 20, 'right', 'desk', { chair: '#3e3833', stool: true, role: 'buyer', code: 'bar-1' }));   // bar work station: a buyer (nobody regular since 2679 moved to buyer-7)
 addSeat(46, 22, 'right', 'desk', { chair: '#3e3833', stool: true });
+// The left island got a 4th monitor on each side (Dec 2026): seats in rows 10, 12, 14, 16, added last so the earlier
+// seats keep their character ids (80000NN = deskSeats index). Four rows fit its 7 by drawing them 14 px apart
+// instead of 16 (dy: drawn this many px lower than the seat's cell; the chairs nearly touch).
+deskSeats.push(addSeat(14, 16, 'right', 'desk', { role: 'intern', code: 'co-op-' + (++islandCount['co-op']) }));
+deskSeats.push(addSeat(18, 16, 'left', 'desk', { role: 'intern', code: 'intern-' + (++islandCount.intern) }));
+for (const s of SEATS) if (s.kind === 'desk' && (s.x === 14 || s.x === 18) && s.y >= 10 && s.y <= 16) s.dy = { 10: 5, 12: 3, 14: 1, 16: -1 }[s.y];
 // Side seats at a widened work island sit back from it: the desk's extra width on that side + 2 px
 for (const s of SEATS) {
   if (s.kind !== 'desk' || (s.face !== 'right' && s.face !== 'left')) continue;
@@ -2921,7 +2927,7 @@ const typingNow = w => ((TIME * 0.55 + w.i * 0.71) % 3) < 2.2;
 function drawSeatKit(s) {
   const mode = screenMode(s), o = s.owner, blink = (TIME * 1.5 | 0) % 2;
   if (s.kind === 'desk' && (s.face === 'right' || s.face === 'left')) {
-    const right = s.face === 'right', cx = (s.x + (right ? 1 : -1)) * C8, y = s.y * C8;
+    const right = s.face === 'right', cx = (s.x + (right ? 1 : -1)) * C8, y = s.y * C8 + (s.dy || 0);
     const mx = right ? cx + 4 : cx + 1, kx = right ? cx + 1 : cx + 5;
     R(kx - 1, y + 1, 4, 7, OUT); R(kx, y + 2, 2, 5, '#d8dce4');
     const sx = right ? mx : mx + 1;      // screen column faces the person
@@ -3007,7 +3013,7 @@ function drawChair(s) {   // chairs come in a few kinds: each is drawn once and 
   const key = [face, s.chair, s.kind, !!s.stool].join('|');
   let cap = CHAIR_CAPS.get(key);
   if (!cap) { const fs = Object.assign({}, s, { face }); cap = capture_(-5, -8, 18, 17, () => drawChairRaw_(fs, 0, 0)); CHAIR_CAPS.set(key, cap); }
-  blitCap_(cap, -5, -8, 18, 17, s.x * C8 + (s.back || 0), s.y * C8);   // drawn at an offset (no save / translate / restore per chair)
+  blitCap_(cap, -5, -8, 18, 17, s.x * C8 + (s.back || 0), s.y * C8 + (s.dy || 0));   // drawn at an offset (no save / translate / restore per chair)
 }
 function drawChairRaw_(s, x, y) {
   const c = s.chair, d = shade(c, 0.78), base = s.kind === 'desk' ? '#3e3833' : '#dacfbd';   // back = pulled out from a widened desk
@@ -3284,7 +3290,7 @@ function drawPerson(w) {
     const face = turnedLeft_(w, s) ? 'left' : s.face;   // townhall: turned toward the left wall
     if (face !== s.face) sx += 2;   // the left-facing sprite's body sits 2 px further left in its frame than the right-facing one
     const f = busy ? ((TIME * (w.pose === 'eat' ? 2 : 9) + w.i) | 0) % 2 : 0;
-    if (face === 'right' || face === 'left') { c = F[(face === 'right' ? 'sitRight' : 'sitLeft') + (f ? 'B' : 'A')]; sy = Y - 7; view = face; sx += s.back || 0; }   // sit back from a widened desk
+    if (face === 'right' || face === 'left') { c = F[(face === 'right' ? 'sitRight' : 'sitLeft') + (f ? 'B' : 'A')]; sy = Y - 7 + (s.dy || 0); view = face; sx += s.back || 0; }   // sit back from a widened desk
     else if (face === 'down') { c = F.sitDown; sy = Y - 3; view = 'down'; }
     else { c = f ? F.sitUpB : F.sitUpA; sy = Y - 5; view = 'up'; }
   } else {
