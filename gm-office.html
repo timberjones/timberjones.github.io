@@ -661,11 +661,11 @@ const WHITE_DESK = { top: '#f2e9d8', frame: '#c08850', front: '#b97a45', legs: '
 const WHITE_TABLE = { top: '#f3ecde', frame: '#dacfbd', front: '#e6dccb', legs: '#3e3833' };
 const BAR_TABLE = { top: '#c8905a', frame: '#a86b3a', front: '#8a5a30', legs: '#3e3833' };
 const TABLES = [
-  { x0: 6, x1: 7, y0: 10, y1: 19, s: WHITE_DESK, mid: false, grow: [0, 4] },   // bank 1 (along the left wall, runs a bit long at the bottom)
-  { x0: 15, x1: 17, y0: 10, y1: 16, s: WHITE_DESK, mid: true, grow: [3, 3] },   // bank 2
-  { x0: 25, x1: 27, y0: 10, y1: 16, s: WHITE_DESK, mid: true, grow: [3, 3] },   // bank 3
-  { x0: 35, x1: 37, y0: 10, y1: 16, s: WHITE_DESK, mid: true, grow: [3, 3] },   // bank 4
-  { x0: 46, x1: 47, y0: 10, y1: 14, s: WHITE_DESK, mid: false, grow: [4, 0] },   // bank 5 (right wall)
+  { x0: 6, x1: 7, y0: 10, y1: 19, s: WHITE_DESK, mid: false, grow: [0, 4], tinsel: 52 },   // bank 1 (along the left wall, runs a bit long at the bottom)
+  { x0: 15, x1: 17, y0: 10, y1: 16, s: WHITE_DESK, mid: true, grow: [3, 3], tinsel: 132 },   // bank 2
+  { x0: 25, x1: 27, y0: 10, y1: 16, s: WHITE_DESK, mid: true, grow: [3, 3], tinsel: 212 },   // bank 3
+  { x0: 35, x1: 37, y0: 10, y1: 16, s: WHITE_DESK, mid: true, grow: [3, 3], tinsel: 292 },   // bank 4
+  { x0: 46, x1: 47, y0: 10, y1: 14, s: WHITE_DESK, mid: false, grow: [4, 0], tinsel: 380 },   // bank 5 (right wall)
   // small offices: an L-desk (two desks) against the right wall: one runs down the wall, the other comes off its bottom end
   ...OFFICES.slice(0, 3).flatMap(o => [{ x0: o.x1, x1: o.x1, y0: 0, y1: 3, s: WHITE_DESK }, { x0: o.x1 - 3, x1: o.x1 - 1, y0: 3, y1: 3, s: WHITE_DESK, clutter: true }]),
   { x0: 6, x1: 6, y0: 4, y1: 6, s: WHITE_DESK },                     // office 1: second desk on the left wall
@@ -673,7 +673,7 @@ const TABLES = [
   { x0: 31, x1: 31, y0: 5, y1: 6, s: WHITE_DESK },                   // office 3: second desk on the right wall
   { x0: 33, x1: 41, y0: 3, y1: 5, s: WHITE_TABLE, laptop: 1 },       // conference table, against the left wall (3 rows tall): with its laptop, a point-and-pick marker (AIM_MARKS[1])
   { x0: 38, x1: 41, y0: 20, y1: 25, s: WHITE_TABLE, inlay: 3 },      // lunch table: 4 cells wide, for its inlay (a point-and-pick marker, AIM_MARKS[3])
-  { x0: 47, x1: 47, y0: 19, y1: 22, s: BAR_TABLE },                  // bar table on the right wall (work station)
+  { x0: 47, x1: 47, y0: 19, y1: 22, s: BAR_TABLE, tinsel: 380 },                  // bar table on the right wall (work station)
 ];
 for (const t of TABLES) blockRect(t.x0, t.y0, t.x1, t.y1);
 // the Christmas tree's spot: right of the office TV, tucked against the washroom's right wall at the top of the kitchen,
@@ -2860,6 +2860,54 @@ function drawTableRow(t, r) {   // one row of the table's cached sprite (rows so
   if (!t.cap) t.cap = capture_(x, t.y0 * C8 - 1, w, (t.y1 - t.y0 + 1) * C8 + 15, () => { for (let k = t.y0; k <= t.y1; k++) drawTableRowRaw_(t, k); });
   const y0 = r === t.y0 ? r * C8 - 1 : r * C8, y1 = r === t.y1 ? (r + 1) * C8 + 14 : (r + 1) * C8;
   blitCap_(t.cap, x, y0, w, y1 - y0);
+  if (t.tinsel != null && CHRISTMAS) drawTinselLights_(t, r);
+}
+// ---------------------------------------------------------------- Christmas tinsel on the desk banks (with the tree)
+// One line of red and green tinsel, twisted like a rope, down the length of each desk bank (the three islands, the two
+// wall banks) and the bar table, at x = t.tinsel: the islands' clear centre strip, the wall banks' open strip beside the
+// monitors. Little bulbs along it blink on and off slowly, each on its own beat. The tinsel is baked into the table's
+// cached sprite; only the bulbs are drawn each frame (a few pixels per row). (2026-12-08)
+const TINSEL_COLS = [['#d9302a', '#8e1c1c'], ['#2f8a46', '#1e6534']];   // [colour, its shade]
+const tinselSpan_ = t => [t.y0 * C8 + 2, t.y1 * C8 + 6];   // under the top edge's highlight, to just above the front edge
+const tinselOff_ = py => ((py / 3) | 0) % 2;   // the line wiggles a pixel side to side every 3 px
+function drawTinselRow_(t, y) {
+  const [a, b] = tinselSpan_(t), cx = t.tinsel;
+  for (let py = Math.max(y, a); py <= Math.min(y + 7, b); py++) {
+    const o = tinselOff_(py), k = (py >> 1) & 1;   // the two strands swap sides every 2 px: a twist
+    P(cx - 1 + o, py, TINSEL_COLS[k][0]); P(cx + o, py, TINSEL_COLS[1 - k][py % 3 ? 0 : 1]);
+    if ((py * 7 + cx) % 11 === 0) P(cx - 1 + o, py, '#ffffff');   // a glint of shiny tinsel now and then
+  }
+}
+function tinselBulbs_(t) {   // [x, y, colour, beat offset], every 5 px, alternating sides
+  if (t.bulbs) return t.bulbs;
+  const [a, b] = tinselSpan_(t), out = [];
+  for (let py = a + 2, k = 0; py <= b - 1; py += 5, k++) {
+    const o = tinselOff_(py);
+    out.push([k % 2 ? t.tinsel + 1 + o : t.tinsel - 2 + o, py, TREE_LIGHT_COLS[(k + t.x0) % TREE_LIGHT_COLS.length], hash(k, t.x0 + t.y0)]);
+  }
+  return (t.bulbs = out);
+}
+// ...and one little decoration hanging on each of the three posts between the shelf racks (x 11, 21, 31): a candy
+// cane, a red bow on a ribbon round the post, a shiny bauble on a string. [dx, dy] from the post's left edge / top.
+const POST_PAL = { R: '#d9302a', r: '#8e1c1c', W: '#f7f2ea', Y: '#f2c43c', y: '#b8901c', B: '#3b6fd6', b: '#2a4fa0', S: '#ffffff', s: '#e8e2d8' };
+const POST_DECOR = {
+  11: [2, 4, ['.WR.', 'R..W', 'W..R', '...W', '...R', '...W', '...R', '...W', '...R']],                       // candy cane on a hook
+  21: [-1, 5, ['RRRRRRRR', 'RR.rr.RR', 'RRRrrRRR', 'RR.rr.RR', '...RR...', '..R..R..', '..R..R..']],          // ribbon round the post, bow, tails
+  31: [1, 3, ['..s..', '..s..', '..s..', '.yYy.', '.BBB.', 'BSBBB', 'BSBBb', 'BBBbb', '.Bbb.']],                // bauble on a string
+};
+const POST_SPR = {};
+function drawPostDecor_(x, top) {
+  const cell = Math.round(x / C8), d = POST_DECOR[cell];
+  if (!d) return;
+  if (!POST_SPR[cell]) POST_SPR[cell] = bakeRows(d[2], POST_PAL);
+  blit(POST_SPR[cell], x + 1 + d[0], top + d[1]);
+}
+function drawTinselLights_(t, r) {
+  for (const [x, y, c, ph] of tinselBulbs_(t)) {
+    if (y < r * C8 || y >= (r + 1) * C8) continue;
+    const on = (TIME / 2.6 + ph) % 1 < 0.55;   // slow: about 1.4 s on, 1.2 s off
+    P(x, y, on ? c : shade(c, 0.45));
+  }
 }
 // The conference table as a marker (AIM_MARKS[1]), pixel by pixel. Down through the laptop: the walnut rim (3), white
 // top (4), laptop (10), white top (4), rim (3). Across it: phone (3), white (3), laptop (9), white (3), mug (3). The
@@ -2913,6 +2961,7 @@ function drawTableRowRaw_(t, r) {
     for (let py = Math.max(y, Math.floor(cy - r)); py < Math.min(y + 8, Math.ceil(cy + r)); py++)
       for (let px = Math.floor(cx - r); px < Math.ceil(cx + r); px++) { const c = centerpiecePx_(t.inlay, px, py); if (c) P(px, py, c); }
   }
+  if (t.tinsel != null && CHRISTMAS) drawTinselRow_(t, y);
   if (t.clutter && !CLASSIC) {   // exec L-desk arm: a paper stack and a pen cup
     R(x + 3, y + 2, 7, 5, OUT); R(x + 4, y + 3, 5, 3, '#ffffff'); R(x + 5, y + 4, 3, 1, '#c8ccd2'); R(x + 4, y + 5, 5, 1, '#e2e4ea');
     R(x + 13, y + 2, 4, 5, OUT); R(x + 14, y + 3, 2, 3, '#3a3f55'); P(x + 14, y + 2, '#d9453b'); P(x + 15, y + 1, '#3b6fd6');
@@ -3160,7 +3209,7 @@ function drawSecretArt_() {
 function drawPropRaw_(p) {
   const [k, gx, gy, w, h] = p, x = gx * C8, y = gy * C8, bottom = (gy + h) * C8;
   switch (k) {
-    case 'post': blit(SPR.post, x + 1, bottom - 22); break;
+    case 'post': blit(SPR.post, x + 1, bottom - 22); if (CHRISTMAS) drawPostDecor_(x, bottom - 22); break;
     case 'coat': blit(SPR.coat, x, bottom - 18); break;
     case 'shelf': blit(SPR.shelf, x, bottom - 18); break;
     case 'cabinets': blit(SPR.cabinets, x, bottom - 34); break;
