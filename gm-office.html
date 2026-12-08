@@ -75,7 +75,7 @@
     ?chat=0         no speech bubbles at all              ?feed=0    don't read the live activity feed
     ?turkey=1       the Thanksgiving turkey comes in now (November only otherwise; ?turkey=0 = never)
     ?flock=1        the US Thanksgiving flock of 6-9 turkeys, any day (?flock=0 = not even on Thanksgiving)
-    ?xmas=1         the Christmas tree in the bottom-right corner, any day (December only otherwise; ?xmas=0 = never)
+    ?xmas=1         the Christmas tree (right of the TV, by the kitchen), any day (December only otherwise; ?xmas=0 = never)
     ?gifts=8        that many presents under the tree, 0-16 (otherwise 1 on Dec 1, growing to 16 by Dec 25)
     ?reindeer=1     the red-nosed Christmas reindeer comes in now (December only otherwise, once an hour; ?reindeer=0 = never)
     ?elf=1          an elf brings the big present now (otherwise with the tree, weekdays 9-5, every 5-15 min; ?elf=0 = never)
@@ -673,12 +673,18 @@ const TABLES = [
   { x0: 31, x1: 31, y0: 5, y1: 6, s: WHITE_DESK },                   // office 3: second desk on the right wall
   { x0: 33, x1: 41, y0: 3, y1: 5, s: WHITE_TABLE, laptop: 1 },       // conference table, against the left wall (3 rows tall): with its laptop, a point-and-pick marker (AIM_MARKS[1])
   { x0: 38, x1: 41, y0: 20, y1: 25, s: WHITE_TABLE, inlay: 3 },      // lunch table: 4 cells wide, for its inlay (a point-and-pick marker, AIM_MARKS[3])
-  { x0: 47, x1: 47, y0: 19, y1: 22, s: BAR_TABLE },                  // bar table on the right wall (work station); the Christmas tree corner below it
+  { x0: 47, x1: 47, y0: 19, y1: 22, s: BAR_TABLE },                  // bar table on the right wall (work station)
 ];
 for (const t of TABLES) blockRect(t.x0, t.y0, t.x1, t.y1);
-const TREE_CORNER = { x0: 46, x1: 47, y0: 24, y1: 26 };   // bottom-right corner: the Christmas tree's spot (kept clear all year, so screens agree)
-blockRect(TREE_CORNER.x0, TREE_CORNER.y0, TREE_CORNER.x1, TREE_CORNER.y1);
-blockRect(43, 25, 45, 26);   // and the floor left of it, where the presents pile up
+// the Christmas tree's spot: right of the office TV, tucked against the washroom's right wall at the top of the kitchen,
+// above the (shortened) counter (2026-12-08; was the bottom-right corner under the bar table). Only blocked while it's
+// up: the kitchen is still reached past the island (x 30) and round its right side.
+const XMAS_UP = params.has('xmas') ? params.get('xmas') !== '0' : zoneDay_().key.split('-')[1] === '12';
+const TREE_CORNER = { x0: 27, x1: 28, y0: 20, y1: 21 };
+if (XMAS_UP) {
+  blockRect(TREE_CORNER.x0, TREE_CORNER.y0, TREE_CORNER.x1, TREE_CORNER.y1);
+  block(26, 20); blockRect(29, 20, 29, 22); blockRect(27, 22, 28, 22);   // and the floor round it, where the presents pile up
+}
 
 const CHAIR_COLS = ['#bab3a8', '#bab3a8', '#d6a24a', '#c9c1b4'];   // warm grey and mustard (office photos)
 const SEATS = [];
@@ -737,7 +743,7 @@ const PROPS = [
   ['bookcase', 34, 27, 14, 1],                                       // white bookcases / cabinet storage along the bottom wall, fridge to right wall
   ['post', 11, 18, 1, 1], ['post', 21, 18, 1, 1], ['post', 31, 18, 1, 1], ['post', 41, 18, 1, 1],
   ['rack', 12, 18, 9, 1], ['rack', 22, 18, 9, 1],
-  ['counterV', 27, 22, 1, 6], ['coffee', 29, 27, 2, 1], ['cooler', 31, 27, 1, 1], ['fridge', 32, 26, 2, 2], ['island', 31, 21, 2, 4],
+  ['counterV', 27, 23, 1, 5], ['coffee', 29, 27, 2, 1], ['cooler', 31, 27, 1, 1], ['fridge', 32, 26, 2, 2], ['island', 31, 21, 2, 4],
 ];
 for (const [, x, y, w, h] of PROPS) blockRect(x, y, x + w - 1, y + h - 1);
 blockRect(12, 17, 30, 17);   // the shelf racks sit right against islands 1-2: no walking between them
@@ -752,7 +758,7 @@ const SPOTS = {
   coffee: { dur: [4, 7], icon: 'cup', spots: [{ x: 29, y: 26, face: 'down' }, { x: 30, y: 26, face: 'down' }] },
   water: { dur: [3, 5], spots: [{ x: 31, y: 26, face: 'down' }] },
   fridge: { dur: [3, 5], spots: [{ x: 32, y: 25, face: 'down' }] },
-  micro: { dur: [5, 8], spots: [{ x: 28, y: 22, face: 'left' }] },
+  micro: { dur: [5, 8], spots: [{ x: 28, y: 23, face: 'left' }] },
   sink: { dur: [4, 6], spots: [{ x: 28, y: 24, face: 'left' }, { x: 28, y: 25, face: 'left' }] },
   wc: { dur: [25, 50], hide: true, spots: [{ x: 21, y: 20, face: 'down', door: 21 }] },
   island: { dur: [15, 30], icon: 'cup', spots: [{ x: 30, y: 22, face: 'right' }, { x: 33, y: 22, face: 'left' }] },
@@ -1849,7 +1855,7 @@ function drawReindeer(t) {
 
 // ---------------------------------------------------------------- the Christmas elves (with the tree, office hours)
 // Whenever the Christmas tree is up (December, or ?xmas=1), weekdays 9-5, every 5-15 min: an elf prances in from the
-// hallway with a big present over its head, sets it down just left of the tree and prances out. A few minutes later
+// hallway with a big present over its head, sets it down by the tree and prances out. A few minutes later
 // the present wiggles (three times, harder each time), bursts open (paper flies, the lid pops off, no box left) and
 // another elf hops out, says hi and prances out too. Click an elf and it answers. ?elf=1 sends one in right away (any
 // day, any hour), ?elf=0 = never. (2026-11-29)
@@ -1900,7 +1906,8 @@ let elfPending = params.get('elf') === '1';
 const elf = newTurkey_();   // same bits as a turkey: where it is, which way it faces, its speech anchor
 elf.carry = false; elf.hop = -9;
 const bigGift = { on: false, shake: 0, burstAt: -9 };   // the present by the tree: shake 0 / 0.5 / 0.7 / 1, burstAt = TIME it burst (paper flies ~1.3 s)
-const BIG_GIFT_CELL = [45, 24], ELF_DROP = [44, 24], BIG_GIFT_X = 357, BIG_GIFT_YB = 200;   // just left of the tree (its cells are 46-47), the elf on the cell beside
+// beside the presents right of the tree (its cells are 27-28, the presents 29), above the island; the elf on the cell to its right
+const BIG_GIFT_CELL = [30, 20], ELF_DROP = [31, 20], ELF_DROP_FACE = 'left', BIG_GIFT_X = 241, BIG_GIFT_YB = 168;
 let ELF_FRAMES = null;
 function elfFrames_() {
   if (ELF_FRAMES) return ELF_FRAMES;
@@ -1928,7 +1935,7 @@ function* elfVisit() {
   yield* walkStraight(elf, 0, row * C8, SPD);
   elf.tx = 0; elf.ty = row;
   if (yield* walkTo(elf, ELF_DROP[0], ELF_DROP[1], SPD)) {
-    elf.dir = 'right'; elf.pose = 'stand';
+    elf.dir = ELF_DROP_FACE; elf.pose = 'stand';
     yield 0.6;
     elf.carry = false;
     Object.assign(bigGift, { on: true, shake: 0, burstAt: -9 }); blocked[idx(gx, gy)] = 1;   // nobody walks through it
@@ -2361,9 +2368,9 @@ function addDecor_() {   // into the sorted scene (buildDrawables)
   for (const [x, y, big, white, carved, row] of DECOR) STATIC.push({ key: row * C8 - 0.25, draw: () => drawPumpkin_(x, y, big, white ? WHITE_PUMPKIN : PUMPKIN_COL, carved) });
 }
 // ---------------------------------------------------------------- Christmas tree (December, Eastern time)
-// A decorated tree with a gold star, baubles, twinkling coloured lights and two presents, in the bottom-right corner
-// under the bar table (TREE_CORNER). The lights glow after dark. ?xmas=1 previews it any day, ?xmas=0 turns it off.
-const CHRISTMAS = params.has('xmas') ? params.get('xmas') !== '0' : zoneDay_().key.split('-')[1] === '12';
+// A decorated tree with a gold star, baubles, twinkling coloured lights and presents, right of the office TV at the
+// top of the kitchen (TREE_CORNER). The lights glow after dark. ?xmas=1 previews it any day, ?xmas=0 turns it off.
+const CHRISTMAS = XMAS_UP;
 const TREE_PAL = { Y: '#f2c43c', y: '#fff0a0', G: '#2f8a46', g: '#1e6534', D: '#174d28', W: '#6b4226', P: '#c22a2a', p: '#8e1c1c',
   R: '#d9302a', B: '#3b6fd6', S: '#e8e2f0', K: '#3b6fd6', k: '#2a4fa0', Q: '#d9453b', q: '#a8302a', T: '#f2ebe0' };
 const TREE_ROWS = (() => {   // 16 x 31, drawn from tiers: star, three layers of branches, trunk, pot
@@ -2390,10 +2397,12 @@ const TREE_LIGHTS = [[8, 5], [6, 8], [9, 9], [5, 12], [8, 14], [11, 15], [4, 16]
 const TREE_LIGHT_COLS = ['#ff4a4a', '#ffd84a', '#5ab8ff', '#6aff8a', '#ff8af0'];
 // Presents under the tree pile up through Advent: 1 on Dec 1, all 16 by Dec 25 (and through the rest of December).
 // From the date, so every screen agrees. ?gifts=N shows N (0-16).
-// [x, bottom y, w, h] in office px, in the order they arrive: near the pot first, then spreading left, then stacked
-const GIFT_SLOTS = [[368, 216, 5, 5], [379, 216, 5, 4], [362, 216, 6, 6], [356, 216, 5, 4], [369, 211, 4, 3], [350, 216, 6, 5],
-  [363, 210, 4, 3], [380, 212, 3, 3], [344, 216, 5, 5], [357, 212, 4, 3], [351, 211, 4, 3], [345, 211, 3, 2], [364, 207, 3, 2],
-  [374, 216, 4, 2], [352, 208, 3, 2], [358, 209, 3, 2]];
+// [x, bottom y, w, h] in office px, in the order they arrive: either side of the pot first, then round the tree (in
+// front, its right side, behind it on the left by the TV), then stacked. A ring round the base, not a line: the TV
+// ends at x 208, the washroom wall is y 168 left of x 216, the counter starts at y 182.
+const GIFT_SLOTS = [[216, 177, 5, 4], [227, 177, 5, 4], [221, 180, 5, 3], [232, 175, 6, 5], [209, 168, 6, 5], [230, 181, 5, 4],
+  [216, 182, 5, 3], [233, 170, 4, 3], [217, 173, 3, 2], [210, 163, 4, 3], [236, 180, 4, 3], [228, 173, 3, 2], [237, 175, 3, 3],
+  [232, 177, 3, 2], [217, 179, 3, 2], [211, 160, 3, 2]];
 const GIFT_COLS = [['#d9302a', '#f2c43c'], ['#2f8a46', '#f2ebe0'], ['#3b6fd6', '#f2ebe0'], ['#f2c43c', '#d9302a'], ['#8b5cf6', '#f2c43c'], ['#f2ebe0', '#d9302a']];
 const GIFT_N = (() => {
   if (params.has('gifts')) return Math.max(0, Math.min(GIFT_SLOTS.length, parseInt(params.get('gifts')) || 0));
@@ -2417,8 +2426,8 @@ function drawXmasTree_() {
   TREE_LIGHTS.forEach(([i, j], k) => { if ((t + k * 3) % 5 !== 0) P(x + i, y + j, TREE_LIGHT_COLS[(k + (t >> 2)) % TREE_LIGHT_COLS.length]); });
   if ((TIME * 0.8 | 0) % 2) P(x + 7, y, '#ffffff');   // the star glints
   if (GIFTS.length) {   // the presents don't change all day: drawn once, then reused (they were ~130 fills a frame)
-    if (!GIFT_CAP) GIFT_CAP = capture_(340, 200, 48, 19, () => GIFTS.forEach(drawGift_));
-    blitCap_(GIFT_CAP, 340, 200, 48, 19);
+    if (!GIFT_CAP) GIFT_CAP = capture_(207, 156, 36, 28, () => GIFTS.forEach(drawGift_));
+    blitCap_(GIFT_CAP, 207, 156, 36, 28);
   }
   lights.push({ x: x + 8, y: y + 14, r: 22, a: 0.5, c: '#ffd890' });   // a warm glow after dark
 }
@@ -2528,13 +2537,14 @@ function buildSprites() {
     R(3, 19, 3, 3, '#f1e9d6'); R(10, 22, 3, 3, '#d9453b'); R(4, 25, 2, 2, '#3b6fd6');                         // mugs
   });
   // kitchen counter along the washroom's right wall (photo: light top, dark lower cabinets): microwave, sink, dish rack, toaster
-  SPR.counterV = mk(8, 50, () => {
-    R(0, 2, 8, 48, '#3e3833'); R(0, 2, 6, 46, '#d9cdb9'); R(0, 2, 6, 1, '#efe6d6'); R(6, 2, 2, 48, '#4a433d');
-    for (const y of [10, 22, 34, 46]) P(7, y, '#9aa4b0');
+  // (one cell shorter at the top since 2026-12-08, to make room for the Christmas tree's presents: same bottom end, sink where it was)
+  SPR.counterV = mk(8, 42, () => {
+    R(0, 2, 8, 40, '#3e3833'); R(0, 2, 6, 38, '#d9cdb9'); R(0, 2, 6, 1, '#efe6d6'); R(6, 2, 2, 40, '#4a433d');
+    for (const y of [14, 26, 38]) P(7, y, '#9aa4b0');
     R(0, 0, 6, 8, '#f1e9da'); R(1, 2, 4, 4, '#2a2f3a'); P(4, 1, '#9aa4b0');                  // microwave
-    R(1, 18, 4, 11, '#9aa4b0'); R(2, 19, 2, 9, '#6f7c8a'); R(0, 22, 2, 1, '#c8ccd2'); R(0, 25, 2, 1, '#c8ccd2');   // sink + taps
-    R(1, 32, 4, 6, '#c8ccd2'); P(2, 33, '#3b6fd6'); P(3, 35, '#f1e9d6'); P(2, 36, '#d9453b');  // dish rack
-    R(1, 41, 4, 5, '#2a2f3a'); R(2, 42, 2, 1, '#e8a040');                                       // toaster oven
+    R(1, 10, 4, 11, '#9aa4b0'); R(2, 11, 2, 9, '#6f7c8a'); R(0, 14, 2, 1, '#c8ccd2'); R(0, 17, 2, 1, '#c8ccd2');   // sink + taps
+    R(1, 24, 4, 6, '#c8ccd2'); P(2, 25, '#3b6fd6'); P(3, 27, '#f1e9d6'); P(2, 28, '#d9453b');  // dish rack
+    R(1, 33, 4, 5, '#2a2f3a'); R(2, 34, 2, 1, '#e8a040');                                       // toaster oven
   });
   SPR.cooler = mk(8, 20, () => {
     R(1, 0, 6, 1, '#5aa0d8'); R(0, 1, 8, 7, '#8fd0f8'); R(1, 2, 2, 4, '#d6f0ff'); R(0, 7, 8, 1, '#5aa0d8');
@@ -3171,7 +3181,7 @@ function drawPropRaw_(p) {
       const top = y - 2;
       blit(SPR.counterV, x, top);
       if (spotUser('micro', 0)) { R(x + 1, top + 2, 4, 4, (TIME * 4 | 0) % 2 ? '#f5d76e' : '#e8b84e'); lights.push({ x: x + 4, y: top + 4, r: 10, a: 0.7, c: '#ffe08a' }); }
-      if (spotUser('sink', 0) || spotUser('sink', 1)) { const f = (TIME * 8 | 0) % 2; P(x + 2, top + 22 + f, '#bfe6ff'); P(x + 3, top + 24, '#bfe6ff'); P(x + 2, top + 26 - f, '#bfe6ff'); }
+      if (spotUser('sink', 0) || spotUser('sink', 1)) { const f = (TIME * 8 | 0) % 2; P(x + 2, top + 14 + f, '#bfe6ff'); P(x + 3, top + 16, '#bfe6ff'); P(x + 2, top + 18 - f, '#bfe6ff'); }
       break;
     }
     case 'coffee': {
