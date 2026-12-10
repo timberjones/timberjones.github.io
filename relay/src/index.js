@@ -9,6 +9,7 @@
 //                  (pm.n) and the Eastern hour of the latest afternoon post (pm.h, about when that laptop left).
 //                  Everyone gets { t: 'count', day, n, pm }; pages use it as today's headcount (and wind the afternoon
 //                  down from pm to 6 pm), and fall back to the weekday guess when there's none for today.
+//                  { ids: [...] } (with or without n) is who's in today: user ids, 'hr' for HR. Sent along as count.ids.
 // One session per user id: a page connecting with ?uid= while another page (a different ?sid=) already drives that id
 // becomes a clone, '<uid>c1', '<uid>c2'..., told so with { t: 'you', uid, clone: true }; clones walk in from the
 // entrance, don't save looks, and their trivia scores count for the real id. The same sid reconnecting (a dropped
@@ -168,12 +169,19 @@ export class Office extends DurableObject {
   async postCount_(req) {
     let m;
     try { m = await req.json(); } catch (e) { return new Response('bad json', { status: 400 }); }
-    const n = Number(m && m.n);
-    if (!Number.isInteger(n) || n < 0 || n > 200) return new Response('bad n', { status: 400 });
+    // ids (optional): who's in today, as user ids ('hr' for HR), from the owner's day log. Replaces the last list; a
+    // post can carry ids only (no n), which leaves the count alone. Pages then seat exactly these people (2026-12-10).
+    const ids = Array.isArray(m && m.ids) ? [...new Set(m.ids.map(String).filter(x => /^(\d{1,8}|hr)$/.test(x)))].slice(0, 80) : null;
+    const hasN = m && m.n != null, n = Number(m && m.n);
+    if (hasN ? !Number.isInteger(n) || n < 0 || n > 200 : !ids) return new Response('bad n', { status: 400 });
     const old = await this.count_(), e = eastern();
-    const c = { day: e.day, n: old ? old.n : null, pm: old ? old.pm : null, last: n, at: Date.now() };
-    if (e.h < PM_FROM) c.n = Math.max(n, c.n || 0);                                         // morning: the day's peak
-    else c.pm = { n: c.pm ? Math.min(n, c.pm.n) : n, h: Math.round(e.h * 100) / 100 };      // afternoon: the lowest, and when
+    const c = { day: e.day, n: old ? old.n : null, pm: old ? old.pm : null, last: old ? old.last : null, at: Date.now() };
+    if (ids) c.ids = ids; else if (old && old.ids) c.ids = old.ids;
+    if (hasN) {
+      c.last = n;
+      if (e.h < PM_FROM) c.n = Math.max(n, c.n || 0);                                         // morning: the day's peak
+      else c.pm = { n: c.pm ? Math.min(n, c.pm.n) : n, h: Math.round(e.h * 100) / 100 };      // afternoon: the lowest, and when
+    }
     await this.ctx.storage.put('count', c);
     this.broadcast_(null, { t: 'count', ...c });
     return Response.json(c);
