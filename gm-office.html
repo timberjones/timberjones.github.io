@@ -956,14 +956,14 @@ const KNOWN = {
   ],
   'buyer-10': [{ uid: 2629, look: { hair: '#1a1a24', skin: 2, shirt: '#f472b6', pants: '#2f3a5c', style: 'long' } }],
   'buyer-11': [{ uid: 2380, look: { hair: '#6b4a2a', skin: 0, shirt: '#2f9a8a', pants: '#3a3f55', style: 'short', build: 'tall' } }],
-  'buyer-12': [{ uid: 2155, look: { hair: '#6b4a2a', skin: 0, shirt: '#d9453b', pants: '#2f3a5c', style: 'short', hat: '#2a3a6c' } }],
-  'buyer-14': [{ uid: 2342, look: { hair: '#b0844a', skin: 0, shirt: '#3b6fd6', pants: '#2f3a5c', style: 'long' } }],   // brown-blonde; top of the right wall desk
-  'buyer-13': [{ uid: 2210, look: { hair: '#e3c26a', skin: 0, shirt: '#e9c46a', pants: '#3b5a96', style: 'bun' } }],   // "What's for lunch?" lives in the sheet's One-liners tab
+  'buyer-12': [{ uid: 2155, look: { hair: '#6b4a2a', skin: 0, shirt: '#1f1d24', pants: '#2f3a5c', style: 'short', hat: '#2a3a6c' } }],
+  'buyer-14': [{ uid: 2342, look: { hair: '#b0844a', skin: 0, shirt: '#f3ecdf', pants: '#2f3a5c', style: 'long' } }],   // brown-blonde; top of the right wall desk
+  'buyer-13': [{ uid: 2210, look: { hair: '#e3c26a', skin: 0, shirt: '#f5b48c', pants: '#3b5a96', style: 'bun' } }],   // "What's for lunch?" lives in the sheet's One-liners tab
   'buyer-18': [{ uid: 2350, dogOwner: true, look: { hair: '#8a5a32', skin: 0, shirt: '#2f9a8a', pants: '#2f3a5c', style: 'long' } }],   // the poodles' owner; bottom right of the right island
-  'buyer-9': [{ uid: 2304, look: { hair: '#9aa4b0', skin: 0, shirt: '#b85c38', pants: '#3b5a96', style: 'short' } }],   // right island, left side, 2nd from the top
+  'buyer-9': [{ uid: 2304, look: { hair: '#9aa4b0', skin: 0, shirt: '#1f1d24', pants: '#3b5a96', style: 'short' } }],   // right island, left side, 2nd from the top
   'am-float-2': [{ uid: 2474, look: { hair: '#6b4a2a', skin: 0, shirt: '#5b6a95', pants: '#2f3a5c', style: 'short', build: 'tall', moustache: true } }],   // tall, brown hair, moustache; AM with no desk (2026-12-15, see amFloater2)
   'am-4': [{ uid: 2726, look: { hair: '#e3c26a', skin: 0, shirt: '#22b573', pants: '#3a3f55', style: 'short' } }],   // blonde, medium height; bottom of the left wall desk
-  'am-2': [{ uid: 2104, look: { hair: '#6b4a2a', skin: 0, shirt: '#f3ecdf', pants: '#3a3f55', style: 'short', build: 'tall' } }],   // brown hair, white shirt, tall
+  'am-2': [{ uid: 2104, look: { hair: '#6b4a2a', skin: 0, shirt: '#1f1d24', pants: '#3a3f55', style: 'short', build: 'tall' } }],   // brown hair, black shirt, tall
   'am-3': [{ uid: 2411, look: { hair: '#8a5a32', skin: 0, shirt: '#5b6a95', pants: '#2f3a5c', style: 'short', hat: '#2a2238', beanie: true } }],   // wears a beanie
   'am-float': [{ uid: 1430, look: { hair: '#3a2a20', skin: 0, shirt: '#3b6fd6', pants: '#2f3a5c', style: 'short' } }],   // AM with no desk: CEO's second desk when free (see amFloater)
   'buyer-float': [{ uid: 1425, look: { hair: '#1a1a24', skin: 3, shirt: '#f3ecdf', pants: '#ece6da', shoes: '#e4ded2', style: 'long' } }],   // long dark hair, very tan, all white; buyer with no desk (see buyerFloater)
@@ -973,7 +973,7 @@ const KNOWN = {
   'co-op-4': [{ uid: 2425, look: { hair: '#1a1a24', skin: 3, shirt: '#8f2a2e', pants: '#2f3a5c', style: 'long' } }],   // black hair, dark red shirt
   'co-op-2': [{ uid: 2212, look: { hair: '#2a1a14', skin: 2, shirt: '#d9453b', pants: '#2f3a5c', style: 'long' } }],   // tanned, dark hair, red shirt
   'co-op-3': [{ uid: 2355, look: { hair: '#1a1a24', skin: 0, shirt: '#f3ecdf', pants: '#3a3f55', style: 'short' } }],   // black hair, white shirt
-  'buyer-7': [{ uid: 2679, look: { hair: '#2a1a14', skin: 2, shirt: '#5b6a95', pants: '#2a2238', style: 'short', goatee: true } }],
+  'buyer-7': [{ uid: 2679, look: { hair: '#2a1a14', skin: 2, shirt: '#9a9ca3', pants: '#2a2238', style: 'short', goatee: true } }],
 };
 // Extra buttons on gm-user.html beyond walk / sit / talk, by user id. Only these ids get them (2026-10-07: nobody
 // else until their actions are defined). The page sends { t: 'act', a: id }; the leading screen plays it (doAction_).
@@ -1429,7 +1429,7 @@ function* leave(w) {
 }
 function* activity(w) {
   if (w.floater && w.home.owner && w.home.owner !== w && w.home.owner.present) { yield* reseat(w); return; }   // the owner's back
-  if (w.prefers && w.home !== w.prefers && deskFree_(w.prefers, w) && chance(0.3)) { yield* reseat(w); return; }   // his favourite desk is free again
+  if (w.prefers && w.home !== w.prefers && deskFree_(w.prefers, w) && (w.prefers !== w.prefers0 || chance(0.3))) { yield* reseat(w); return; }   // his favourite desk is free again (or it's his for the day, see SEAT_DAYS: right away)
   if (HALLOWEEN && w.acts !== DESKBOUND ? chance(0.15) : HALLOWEEN && chance(0.04)) { yield* visit(w, 'snack'); return; }   // the candy pile on the island
   const a = weighted(w.acts);
   if (a === 'reseat') { yield* reseat(w); return; }
@@ -4091,7 +4091,12 @@ function beastRelease_(b) {   // let go: it walks out, then carries on with its 
   })());
 }
 const seatAt_ = (x, y) => SEATS.find(s => s.x === x && s.y === y);
+// New shirts for people whose saved look (gm-user.html) has another one: user id -> [the saved shirt, the new one].
+// Once they pick a different shirt themselves, theirs wins again (2026-12-15).
+const NEW_SHIRTS = { 2155: ['#f3ecdf', '#1f1d24'], 2304: ['#b85c38', '#1f1d24'], 2679: ['#f472b6', '#9a9ca3'] };
 function applyLook_(uid, look) {
+  const ns = NEW_SHIRTS[baseUid_(uid)];
+  if (ns && look && look.shirt === ns[0]) look = Object.assign({}, look, { shirt: ns[1] });
   if (charOf_(baseUid_(uid))) return;   // characters keep their own look
   if (!look || !!look.dog !== (baseUid_(uid) === DOG_ID)) return;   // only 101 (and its clones) is a dog, and 101 is always one
   looks[uid] = look;
