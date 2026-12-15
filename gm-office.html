@@ -136,6 +136,7 @@ const hash = (x, y) => ((Math.imul(x | 0, 73856093) ^ Math.imul(y | 0, 19349663)
 // ---------------------------------------------------------------- clock (Eastern time)
 const tzFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', hour12: false, hour: 'numeric', minute: 'numeric', second: 'numeric', month: 'numeric' });
 function zoneNow() { const o = {}; for (const p of tzFmt.formatToParts(new Date())) o[p.type] = +p.value; return { h: (o.hour % 24) + o.minute / 60 + o.second / 3600, month: o.month }; }
+// @shared-begin: gm-user.html loads the code between these markers (people + office layout), keep it page-agnostic
 const dayFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', year: 'numeric', month: 'numeric', day: 'numeric' });
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const DAY_PARAM = WEEKDAYS.includes((params.get('day') || '').toLowerCase().slice(0, 3)) ? params.get('day').toLowerCase().slice(0, 3) : null;
@@ -149,6 +150,7 @@ function zoneDay_() {
   const o = {}; for (const p of dayFmt.formatToParts(new Date())) o[p.type] = p.value;
   return { wd: DAY_PARAM || o.weekday.toLowerCase().slice(0, 3), key: `${o.year}-${o.month}-${o.day}${DAY_PARAM ? '-' + DAY_PARAM : ''}` };
 }
+// @shared-end
 const clockSpeed = parseFloat(params.get('speed') || '1') || 1;
 const paramHour = params.has('hour') ? parseFloat(params.get('hour')) : null;
 // ?time=14:30 (or 2:30pm, or 14) starts the clock at that time and lets it run normally from there
@@ -4091,12 +4093,7 @@ function beastRelease_(b) {   // let go: it walks out, then carries on with its 
   })());
 }
 const seatAt_ = (x, y) => SEATS.find(s => s.x === x && s.y === y);
-// New shirts for people whose saved look (gm-user.html) has another one: user id -> [the saved shirt, the new one].
-// Once they pick a different shirt themselves, theirs wins again (2026-12-15).
-const NEW_SHIRTS = { 2155: ['#f3ecdf', '#1f1d24'], 2304: ['#b85c38', '#1f1d24'], 2679: ['#f472b6', '#9a9ca3'] };
 function applyLook_(uid, look) {
-  const ns = NEW_SHIRTS[baseUid_(uid)];
-  if (ns && look && look.shirt === ns[0]) look = Object.assign({}, look, { shirt: ns[1] });
   if (charOf_(baseUid_(uid))) return;   // characters keep their own look
   if (!look || !!look.dog !== (baseUid_(uid) === DOG_ID)) return;   // only 101 (and its clones) is a dog, and 101 is always one
   looks[uid] = look;
