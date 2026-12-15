@@ -730,9 +730,9 @@ const CEO_SIDE_DESK = addSeat(30, 6, 'right', 'desk');                // CEO off
 const islandCount = { 'co-op': 0, intern: 0, buyer: 0 };
 // islands: left one co-ops (left side) and interns (right side), both the quiet intern role; then plant buyers
 for (const [l, r, role, preL, preR] of [[14, 18, 'intern', 'co-op', 'intern'], [24, 28, 'buyer', 'buyer', 'buyer'], [34, 38, 'buyer', 'buyer', 'buyer']])
-  for (const y of l === 14 ? [10, 12, 14] : [11, 13, 15]) {   // the left island has a 4th row (row 16), added below
-    const pt = l === 34 && y === 15;   // right-most island, bottom-left seat: product + tech, with an extra monitor
-    deskSeats.push(addSeat(l, y, 'right', 'desk', pt ? { role: 'product', code: 'product-1', extraMon: true } : { role, code: preL + '-' + (++islandCount[preL]) }));
+  for (const y of [10, 12, 14]) {   // every island has a 4th row, added below
+    const pt = l === 34 && y === 14;   // right-most island, bottom-left seat (row 16): product + tech, with an extra monitor
+    deskSeats.push(addSeat(l, pt ? 16 : y, 'right', 'desk', pt ? { role: 'product', code: 'product-1', extraMon: true } : { role, code: preL + '-' + (++islandCount[preL]) }));
     deskSeats.push(addSeat(r, y, 'left', 'desk', { role, code: preR + '-' + (++islandCount[preR]) }));
   }
 // right wall desk: three buyers squeezed in, three monitors (top 2342, middle 2155, bottom 2210)
@@ -740,12 +740,15 @@ for (const [l, r, role, preL, preR] of [[14, 18, 'intern', 'co-op', 'intern'], [
 // bar table: 2 stools, each with a monitor; the top one is a real work station, the second sits unused
 deskSeats.push(addSeat(46, 20, 'right', 'desk', { chair: '#3e3833', stool: true, role: 'buyer', code: 'bar-1' }));   // bar work station: a buyer (nobody regular since 2679 moved to buyer-7)
 addSeat(46, 22, 'right', 'desk', { chair: '#3e3833', stool: true });
-// The left island got a 4th monitor on each side (Dec 2026): seats in rows 10, 12, 14, 16, added last so the earlier
-// seats keep their character ids (80000NN = deskSeats index). Four rows fit its 7 by drawing them 14 px apart
-// instead of 16 (dy: drawn this many px lower than the seat's cell; the chairs nearly touch).
+// Every island has 4 seats on each side (the left one since early Dec 2026, the others since 2026-12-15): rows 10, 12,
+// 14, 16, the 4th ones added last so the earlier seats keep their character ids (80000NN = deskSeats index). Four rows
+// fit an island's 7 by drawing them 14 px apart instead of 16 (dy: drawn this many px lower than the seat's cell; the
+// chairs nearly touch).
 deskSeats.push(addSeat(14, 16, 'right', 'desk', { role: 'intern', code: 'co-op-' + (++islandCount['co-op']) }));
 deskSeats.push(addSeat(18, 16, 'left', 'desk', { role: 'intern', code: 'intern-' + (++islandCount.intern) }));
-for (const s of SEATS) if (s.kind === 'desk' && (s.x === 14 || s.x === 18) && s.y >= 10 && s.y <= 16) s.dy = { 10: 5, 12: 3, 14: 1, 16: -1 }[s.y];
+[[24, 16, 'right', 'buyer-15'], [28, 16, 'left', 'buyer-16'], [34, 14, 'right', 'buyer-17'], [38, 16, 'left', 'buyer-18']]
+  .forEach(([x, y, face, code]) => deskSeats.push(addSeat(x, y, face, 'desk', { role: 'buyer', code })));
+for (const s of SEATS) if (s.kind === 'desk' && [14, 18, 24, 28, 34, 38].includes(s.x) && s.y >= 10 && s.y <= 16) s.dy = { 10: 5, 12: 3, 14: 1, 16: -1 }[s.y];
 // Side seats at a widened work island sit back from it: the desk's extra width on that side + 2 px
 for (const s of SEATS) {
   if (s.kind !== 'desk' || (s.face !== 'right' && s.face !== 'left')) continue;
@@ -960,7 +963,7 @@ const KNOWN = {
   'am-1': [{ uid: 2474, look: { hair: '#6b4a2a', skin: 0, shirt: '#5b6a95', pants: '#2f3a5c', style: 'short', build: 'tall', moustache: true } }],   // tall, brown hair, moustache; top of the left wall desk
   'am-4': [{ uid: 2726, look: { hair: '#e3c26a', skin: 0, shirt: '#22b573', pants: '#3a3f55', style: 'short' } }],   // blonde, medium height; bottom of the left wall desk
   'am-2': [{ uid: 2104, look: { hair: '#6b4a2a', skin: 0, shirt: '#f3ecdf', pants: '#3a3f55', style: 'short', build: 'tall' } }],   // brown hair, white shirt, tall
-  'am-3': [{ uid: 2411, look: { hair: '#8a5a32', skin: 0, shirt: '#5b6a95', pants: '#2f3a5c', style: 'short', hat: '#2a2238', beanie: true } }],   // Connor: white male, wears a beanie
+  'am-3': [{ uid: 2411, look: { hair: '#8a5a32', skin: 0, shirt: '#5b6a95', pants: '#2f3a5c', style: 'short', hat: '#2a2238', beanie: true } }],   // wears a beanie
   'am-float': [{ uid: 1430, look: { hair: '#3a2a20', skin: 0, shirt: '#3b6fd6', pants: '#2f3a5c', style: 'short' } }],   // AM with no desk: CEO's second desk when free (see amFloater)
   'buyer-float': [{ uid: 1425, look: { hair: '#1a1a24', skin: 3, shirt: '#f3ecdf', pants: '#ece6da', shoes: '#e4ded2', style: 'long' } }],   // long dark hair, very tan, all white; buyer with no desk (see buyerFloater)
   'floater': [{ uid: 1426, look: { hair: '#6b4a2a', skin: 0, shirt: '#d97757', pants: '#2f3a5c', style: 'long' } }],   // no seat: see ROLES.floater
@@ -1144,6 +1147,34 @@ function assignSpare_(ids) {
 const FOLK_LOOKS = {
   1429: { hair: '#2a1a14', skin: 3, shirt: '#6aa0c8', pants: '#2f3a5c', style: 'dreads', build: 'big' },   // big, brown skin, dreads (2026-12-10)
 };
+// Who sat where on a given day, when it isn't their regular desk: day -> { user id: seat code }. That day each of them
+// swaps desks with whoever has that one; every other day everyone is back at their own (2026-12-15).
+const SEAT_DAYS = {
+  '2026-12-15': {
+    2730: 'am-1', 2104: 'am-2', 2411: 'am-3',       // left wall, top to bottom (am-4 free)
+    2297: 'co-op-1',                                // left island, top left
+    2694: 'buyer-3', 2695: 'buyer-5',               // middle island, left side, the two middle seats
+    2679: 'buyer-7', 2304: 'buyer-9',               // right island, left side, the top two (the product seat is the bottom one)
+    2350: 'buyer-18',                               // right island, bottom right
+    2210: 'buyer-14', 2342: 'buyer-13',             // right wall: top and bottom
+    2474: 'buyer-2',                                // his regular desk is taken: middle island, right side
+  },
+};
+const deskWorkers = workers.filter(w => deskSeats.includes(w.home));
+deskWorkers.forEach(w => { w.home0 = w.home; });
+function seatPlan_(day) {
+  const plan = SEAT_DAYS[day] || {}, was = new Map(deskWorkers.map(w => [w, w.home]));
+  deskWorkers.forEach(w => { w.home = w.home0; });
+  for (const uid of Object.keys(plan)) {
+    const w = deskWorkers.find(o => o.variants.some(v => String(v.uid) === uid)), seat = deskSeats.find(x => x.code === plan[uid]);
+    const o = w && seat && deskWorkers.find(q => q.home === seat);
+    if (o && o !== w) { o.home = w.home; w.home = seat; }
+  }
+  deskWorkers.forEach(w => {
+    w.home.owner = w;
+    if (!w.present && was.get(w) !== w.home) Object.assign(w, { px: w.home.x * C8, py: w.home.y * C8, tx: w.home.x, ty: w.home.y });
+  });
+}
 let rosterKey = '';
 let liveCount = null;  // { day, n, pm: { n, h } } from the relay
 let liveToday = false;   // there's a live count for today: the people it counted are in now (2026-10-08), see wantPresent
@@ -1162,6 +1193,7 @@ function pickRoster() {
   const key = z.key + '|' + live + '|' + (pm ? pm.n + '@' + pm.h : '') + '|' + spareKey + '|' + (ids ? [...ids].sort().join(',') : '');
   if (key === rosterKey) return;
   rosterKey = key;
+  seatPlan_(z.key);   // today's desks, if they differ from the regular ones
   workers.forEach(w => { if (w.out0 == null) w.out0 = w.out; w.out = w.out0; });   // undo yesterday's wind-down
   let s = 0; for (const ch of z.key) s = (Math.imul(s, 31) + ch.charCodeAt(0)) | 0;
   const r = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -3039,9 +3071,9 @@ function drawSeatKit(s) {
     const mx = right ? cx + 4 : cx + 1, kx = right ? cx + 1 : cx + 5;
     R(kx - 1, y + 1, 4, 7, OUT); R(kx, y + 2, 2, 5, '#d8dce4');
     const sx = right ? mx : mx + 1;      // screen column faces the person
-    // [top, body height]: a normal monitor, or the product seat's two shorter ones with a gap between them, clear of the desk edge
-    for (const [top, h] of s.extraMon ? [[y - 8, 7], [y + 7, 7]] : [[y - 4, 9]]) {
-      const sh = h - 2, n = h === 9 ? 0 : (top > y ? 3 : 0);
+    // [top, body height]: a normal monitor, or the product seat's two shorter ones stacked, clear of the desk edge
+    for (const [top, h] of s.extraMon ? [[y - 8, 7], [y, 7]] : [[y - 4, 9]]) {
+      const sh = h - 2, n = h === 9 ? 0 : (top >= y ? 3 : 0);
       R(mx - 1, top - 1, 5, h + 2, OUT); R(mx, top, 3, h, '#1e2130'); R(mx, top, 3, 1, '#3a3f55');
       R(sx, top + 1, 2, sh, SCREEN[mode]);
       if (mode === 'code') for (let k = 0; k < sh; k++) { const v = s.lines[(k + n) % 7]; if (v) P(sx + (k % 2), top + 1 + k, CODE_C[v]); }
