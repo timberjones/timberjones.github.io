@@ -560,7 +560,8 @@ function hairMods(r, view, m) {
   if (m.costume && COSTUME_MODS[m.costume]) COSTUME_MODS[m.costume](s, view, (j, i) => r[j] && r[j][i]);
   if (m.style === 'bun') { if (view === 'right') { s(0, 3, 'h'); s(0, 4, 'h'); } else { s(0, 5, 'h'); s(0, 6, 'h'); } }
   if (m.style === 'spiky') { s(0, 3, 'h'); s(0, 6, 'h'); s(0, 8, 'h'); }
-  if (m.hat && m.beanie) {   // knit beanie ('c' = its colour): pulled down to the brows and over the ears, a little peak on top, no bill
+  if (m.hat && m.santa) { /* Santa hat: drawn last, see below */ }
+  else if (m.hat && m.beanie) {   // knit beanie ('c' = its colour): pulled down to the brows and over the ears, a little peak on top, no bill
     const cap = j => { if (r[j]) for (let i = 0; i < r[j].length; i++) if (r[j][i] === 'h') r[j][i] = 'c'; };
     [0, 1, 2, 3, 4].forEach(cap); s(0, 5, 'c'); s(0, 6, 'c');
     if (view === 'up') cap(5);
@@ -608,7 +609,15 @@ function hairMods(r, view, m) {
     if (view === 'down') { for (let i = 2; i <= 9; i++) s(7, i, 'h'); for (let i = 4; i <= 7; i++) s(8, i, 'h'); }
     else if (view === 'right') { for (let i = 6; i <= 10; i++) s(7, i, 'h'); s(8, 6, 'h'); s(8, 7, 'h'); }
   }
+  if (m.hat && m.santa) SANTA_HAT[view].forEach((row, j) => { for (let i = 0; i < 12; i++) if (row[i] !== '.') s(j, i, row[i]); });
 }
+// Santa hat, over the hair ('c' = its colour, 'n' its shade, 'f' white fur): a fur brim, the tip flopped over to one
+// side (to the back in profile) with a pompom on the end (2026-12-15)
+const SANTA_HAT = {
+  down: ['...ccccc....', '..ccccccccn.', '.cccccccccnn', '.fffffffffnn', '..........ff', '..........ff'],
+  up: ['....ccccc...', '.ncccccccc..', 'nnccccccccc.', 'nnfffffffff.', 'ff..........', 'ff..........'],
+  right: ['...ccccc....', '.ncccccccc..', 'nncccccccccc', 'nnffffffffff', 'ff..........', 'ff..........'],
+};
 const HAIRS = ['#1a1a24', '#2a1a14', '#3a2a20', '#4a3020', '#6b3a22', '#8a5a32', '#c8742a', '#e3c26a', '#9aa4b0', '#1a1a24', '#2a1a14'];
 const SKINS = [['#f6d0a8', '#e0b088'], ['#e8b48a', '#cf9668'], ['#c68a5e', '#a87048'], ['#8d5a3b', '#74472c'], ['#5e3b26', '#4a2d1c']];
 const SHIRTS = ['#22b573', '#3b6fd6', '#ec8f2b', '#d9453b', '#8b5cf6', '#f1e9d6', '#2f9a8a', '#f472b6', '#e9c46a', '#5b6a95', '#f3ecdf', '#3a3f55', '#b85c38', '#6aa0c8'];
@@ -642,7 +651,7 @@ function buildMod(rows, m, row, front) {
 }
 function buildFrames(m) {
   const sk = m.skinCol || SKINS[m.skin];   // skinCol: a costume's face paint / mask
-  const pal = { h: m.hair, d: mixC(m.hair, '#ffffff', 0.22), s: sk[0], S: sk[1], e: '#1f1820', t: m.shirt, T: shade(m.shirt, 0.78), p: m.pants, k: m.shoes || '#2a2238', c: m.hat || m.hair, g: '#8a91a3' };
+  const pal = { h: m.hair, d: mixC(m.hair, '#ffffff', 0.22), s: sk[0], S: sk[1], e: '#1f1820', t: m.shirt, T: shade(m.shirt, 0.78), p: m.pants, k: m.shoes || '#2a2238', c: m.hat || m.hair, n: shade(m.hat || m.hair, 0.78), f: '#f7f2e8', g: '#8a91a3' };
   if (m.costume) Object.assign(pal, { v: m.accent || m.shirt, o: '#3a1a10' });
   const mod = (base, view) => { const r = base.map(s => s.split('')); hairMods(r, view, m); return r.map(a => a.join('')); };
   const legs = (rows, l) => rows.slice(0, 13).concat(l);
@@ -1005,6 +1014,11 @@ CHARS['8100200'] = { kind: 'dog', k: 0, name: 'White poodle', coat: ['#f6f4ee', 
 CHARS['8100201'] = { kind: 'dog', k: 1, name: 'Brown poodle', coat: ['#8a5a32', '#6b4126'] };   // the brown one
 CHARS['8100300'] = { kind: 'janitor', name: 'the janitor', look: { hair: '#9aa4b0', skin: 2, shirt: '#4f6d8f', pants: '#3a3f55', style: 'short', beard: true } };   // the night janitor
 const charOf_ = uid => CHARS[String(uid)] || null;
+// Santa hats handed out for Christmas, by user id (picked at random, 2026-12-15). Only on a look with no hat, and only until
+// they save a look on gm-user.html: from then on it says whether they wear one (santa: true / false).
+const SANTA_HATS = ['0001', '1425', '2679', '0003', '2694', '2103'];
+const santaFor_ = (uid, look) => look && !look.dog && !look.hat && look.santa == null && SANTA_HATS.includes(String(uid).replace(/c\d+$/, ''))
+  ? Object.assign({}, look, { hat: '#d9453b', beanie: false, santa: true }) : look;
 // @shared-end
 // Account managers talk in ALL CAPS. The AM desks (role 'am') already do; these AMs have no desk of their own and turn
 // up at a spare desk (see assignSpare_) or as a visitor, so they're picked out by user id (2026-12-01).
@@ -1014,7 +1028,7 @@ function makeWorker_(seat, i, role, lazyLook) {
   role = role || seat.role;
   const R0 = ROLES[role];
   const variants = lazyLook ? [{ uid: null, dogOwner: false, look: lazyLook, frames: null }] : (KNOWN[seat.code] || [{}]).map(p => {
-    const lk = p.look || R0.look || randomLook();
+    const lk = santaFor_(p.uid, p.look || R0.look || randomLook());
     return { uid: p.uid || null, dogOwner: !!p.dogOwner, look: lk, frames: buildFrames(lk) };
   });
   const v = variants[0], look = v.look;
@@ -1146,7 +1160,7 @@ function assignSpare_(ids) {
     const uid = ppl[i];
     let v = w.anonV;
     if (uid) {
-      if (!spareVs[uid]) { const look = looks[uid] || FOLK_LOOKS[uid] || seededLook_(uid); spareVs[uid] = { uid, dogOwner: false, look, frames: framesFor_(look) }; }
+      if (!spareVs[uid]) { const look = santaFor_(uid, looks[uid] || FOLK_LOOKS[uid] || seededLook_(uid)); spareVs[uid] = { uid, dogOwner: false, look, frames: framesFor_(look) }; }
       v = spareVs[uid];
     }
     w.variants = [v]; w.v = v; w.look = v.look; w.frames = v.frames;
@@ -4097,7 +4111,7 @@ const seatAt_ = (x, y) => SEATS.find(s => s.x === x && s.y === y);
 function applyLook_(uid, look) {
   if (charOf_(baseUid_(uid))) return;   // characters keep their own look
   if (!look || !!look.dog !== (baseUid_(uid) === DOG_ID)) return;   // only 101 (and its clones) is a dog, and 101 is always one
-  looks[uid] = look;
+  look = looks[uid] = santaFor_(uid, look);
   const hit = workerOf_(uid);
   if (!hit) return;
   const [w, v] = hit;
@@ -4110,7 +4124,7 @@ function applyLook_(uid, look) {
 const baseUid_ = uid => String(uid).replace(/c\d+$/, '');
 function lookFor_(uid, fallback) {
   const b = baseUid_(uid), hit = workerOf_(b);
-  return looks[uid] || looks[b] || (hit && hit[1].look) || (b === DOG_ID ? DOG_LOOK : fallback());
+  return looks[uid] || looks[b] || (hit && hit[1].look) || (b === DOG_ID ? DOG_LOOK : santaFor_(uid, fallback()));
 }
 function visitorFor_(uid) {
   const look = lookFor_(uid, randomLook), v = { uid: String(uid), dogOwner: false, look, frames: framesFor_(look) };
