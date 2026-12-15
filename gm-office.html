@@ -1016,8 +1016,10 @@ CHARS['8100300'] = { kind: 'janitor', name: 'the janitor', look: { hair: '#9aa4b
 const charOf_ = uid => CHARS[String(uid)] || null;
 // Santa hats handed out for Christmas, by user id (picked at random, 2026-12-15). Only on a look with no hat, and only until
 // they save a look on gm-user.html: from then on it says whether they wear one (santa: true / false).
+// They go with the tree (XMAS_UP: December, or ?xmas=1): the rest of the year every Santa hat comes off, saved ones too.
 const SANTA_HATS = ['0001', '1425', '2679', '0003', '2694', '2103'];
-const santaFor_ = (uid, look) => look && !look.dog && !look.hat && look.santa == null && SANTA_HATS.includes(String(uid).replace(/c\d+$/, ''))
+const santaFor_ = (uid, look) => !XMAS_UP ? (look && look.santa ? Object.assign({}, look, { hat: null, santa: null }) : look)
+  : look && !look.dog && !look.hat && look.santa == null && SANTA_HATS.includes(String(uid).replace(/c\d+$/, ''))
   ? Object.assign({}, look, { hat: '#d9453b', beanie: false, santa: true }) : look;
 // @shared-end
 // Account managers talk in ALL CAPS. The AM desks (role 'am') already do; these AMs have no desk of their own and turn
