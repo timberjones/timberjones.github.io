@@ -272,7 +272,7 @@ const SEX_STYLES = { m: ['short', 'spiky'], f: ['long', 'bun'] };
 function startLook(uid) {
   if (uid === DOG_ID) return Object.assign({}, DOG_LOOK);   // easter egg: 101 Dalmatians
   const k = knownSeat(uid), base = k && k[1] ? k[1] : charLook.get(uid) || randomLook();   // picked with the camera: the look the TV had
-  const l = Object.assign({ hat: null, beanie: false, beard: false, goatee: false, moustache: false, glasses: false, build: null }, base);
+  const l = Object.assign({ hat: null, beanie: false, beard: false, goatee: false, moustache: false, glasses: false, build: null }, santaFor_(uid, base));
   if (!l.sex) l.sex = SEX_STYLES.f.includes(l.style) ? 'f' : 'm';
   return l;
 }
@@ -529,7 +529,8 @@ function buildLooksUI() {
     v => upd({ beard: v === 'beard', goatee: v === 'goatee', moustache: v === 'moustache' }), v => L.sex === 'f' && v !== 'none'));
   row('Glasses', o => segs(o, [[false, 'No'], [true, 'Yes']], () => !!L.glasses, v => upd({ glasses: v })));
   row('Hat', o => swatches(o, withCurrent(PALETTE.hat, L.hat), () => L.hat || null, col => upd({ hat: col }), true));
-  row('Style', o => segs(o, [[false, 'Cap'], [true, 'Beanie']], () => !!L.beanie, v => upd({ beanie: v })));
+  row('Style', o => segs(o, [['cap', 'Cap'], ['beanie', 'Beanie'], ['santa', 'Santa']], () => L.santa && L.hat ? 'santa' : L.beanie ? 'beanie' : 'cap',
+    v => upd(Object.assign({ beanie: v === 'beanie', santa: v === 'santa' }, v === 'santa' && !(L.santa && L.hat) ? { hat: '#d9453b' } : {}))));   // a Santa hat starts out red (and goes on even with no hat picked)
   group('clothes');
   row('Shirt', o => swatches(o, withCurrent(PALETTE.shirt, L.shirt), () => L.shirt, col => upd({ shirt: col })));
   row('Pants', o => swatches(o, withCurrent(PALETTE.pants, L.pants), () => L.pants, col => upd({ pants: col })));
@@ -590,7 +591,7 @@ function relayConnect() {
     if (m.trivia) todayBest = m.trivia;
     const saved = !me.char && m.looks && m.looks[me.uid];
     if (saved && !me.lookTouched && !!saved.dog === me.dog) {
-      me.look = me.dog ? Object.assign({}, saved) : Object.assign({ hat: null, beanie: false, beard: false, goatee: false, moustache: false, glasses: false, build: null, sex: 'm' }, saved);
+      me.look = me.dog ? Object.assign({}, saved) : Object.assign({ hat: null, beanie: false, beard: false, goatee: false, moustache: false, glasses: false, build: null, sex: 'm' }, santaFor_(me.uid, saved));
       me.frames = framesFor_(me.look); buildLooksUI();
     } else if (!saved && !me.home && !me.lookTouched && !me.char) sendLook();   // someone new: their starting look is what the TV shows
   };
