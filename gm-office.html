@@ -3985,6 +3985,29 @@ function render() {
   drawTriviaBest_();
   drawClockDigits_();
   drawSpeech();
+  drawLabels_();
+}
+// Labels (2026-12-17): a local tool can show this page in a frame with ?labels=1 and send { gmoLabels: { uid: { t, c } } }
+// by postMessage: a short text (t) and a colour mark (c) over that person's head. The texts come from the sender only.
+const LABELS_ON = params.get('labels') === '1' && window.parent !== window;
+let labels = {};
+if (LABELS_ON) window.addEventListener('message', e => { const d = e.data; if (d && d.gmoLabels && typeof d.gmoLabels === 'object') labels = d.gmoLabels; });
+function drawLabels_() {
+  if (!LABELS_ON) return;
+  const c = mctx, fs = clamp(Math.round(cv.height / 60), 10, 22), h = Math.round(fs * 1.35), bar = Math.max(3, Math.round(fs * 0.3));
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+  c.font = '600 ' + fs + 'px "Segoe UI", system-ui, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
+  for (const w of workers) {
+    if (!w.present || w.hidden || w.isDog || !w.v || w.v.uid == null || w.headX == null) continue;
+    const L = labels[String(w.v.uid)] || labels[String(baseUid_(w.v.uid))];
+    if (!L || !L.t) continue;
+    const tw = Math.ceil(c.measureText(L.t).width) + bar + Math.round(fs * 0.8);
+    const x = Math.round(clamp((OX + w.headX) * scale - tw / 2, 2, cv.width - tw - 2)), y = Math.round((OY + w.headTop - 2) * scale - h);
+    c.fillStyle = 'rgba(18,22,36,0.82)'; c.fillRect(x, y, tw, h);
+    c.fillStyle = L.c || '#8a94a6'; c.fillRect(x, y, bar, h);
+    c.fillStyle = '#ffffff'; c.fillText(L.t, x + bar + Math.round(fs * 0.4), y + h / 2 + 1);
+  }
+  c.restore();
 }
 // Secret plant trivia (played on gm-user.html by walking into the washroom): today's best score, written faintly on
 // the closet roof (left of the washroom) so it doesn't stand out.
