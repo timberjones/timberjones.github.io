@@ -1249,7 +1249,7 @@ function pickRoster() {
   if (!hrVisitor.present) Object.assign(hrVisitor, { px: hrVisitor.home.x * C8, py: hrVisitor.home.y * C8, tx: hrVisitor.home.x, ty: hrVisitor.home.y });
   // the count comes from the product laptop, so a count for today means that seat is in, whatever the day (2026-10-08)
   workers.forEach(w => { if (w.fixed) w.today = !away_(w.role, z.key) && ((lc && w.home.code === 'product-1') || (weekday && (!ROLES[w.role].days || ROLES[w.role].days.includes(z.wd)))); });
-  if (ids) workers.forEach(w => { if (w.fixed) w.today = (lc && w.home.code === 'product-1') || listed(w); });
+  if (ids) workers.forEach(w => { if (w.fixed) w.today = listed(w); });   // a who's-in list names the product seat too (2026-12-18: left off on a remote day)
   let want = PEOPLE != null ? PEOPLE : live;
   const n = Math.min(rest.length, want != null ? Math.max(0, want - workers.filter(w => (w.fixed || w === hrVisitor) && w.today).length) : Math.round(frac * rest.length));
   // people we know (a user id) fill the count first, in random order; the random-look desks only after them (2026-10-08)
