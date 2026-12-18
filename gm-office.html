@@ -1415,7 +1415,7 @@ function standUp(w) {
 }
 const atDesk = w => w.seated && w.sitAt === w.home;
 // Office parties (2026-12-18): on that day, until `to` (Eastern hour), these user ids leave their desks and dance in
-// the open space by the entrance, bobbing side to side; then back to work, or home at closing.
+// the open space by the entrance, bobbing side to side; then back to work, or home at closing (see party / partySpot_).
 const PARTIES = [{ day: '2026-12-18', to: 17, uids: ['2474', '2104', '2103'] }];
 const partyOf_ = w => { const u = w.v && w.v.uid != null ? String(baseUid_(w.v.uid)) : null, key = zoneDay().key; return u && PARTIES.find(p => p.day === key && world.hour < p.to && p.uids.includes(u)); };
 const PARTY_SPOTS = [[7, 21], [9, 22], [11, 21], [8, 23], [10, 20]];   // the empty floor just inside the entrance, left of the kitchen
