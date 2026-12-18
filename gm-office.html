@@ -1414,6 +1414,24 @@ function standUp(w) {
   w.seated = false; if (w.sitAt) w.sitAt.occ = null; w.sitAt = null; w.pose = 'stand'; w.headset = false;
 }
 const atDesk = w => w.seated && w.sitAt === w.home;
+// Office parties (2026-12-18): on that day, until `to` (Eastern hour), these user ids leave their desks and dance by
+// the Christmas tree, bobbing side to side; then back to work, or home at closing.
+const PARTIES = [{ day: '2026-12-18', to: 17, uids: ['2474', '2104', '2103'] }];
+const partyOf_ = w => { const u = w.v && w.v.uid != null ? String(baseUid_(w.v.uid)) : null, key = zoneDay().key; return u && PARTIES.find(p => p.day === key && world.hour < p.to && p.uids.includes(u)); };
+function partySpot_(w, p) {   // the k-th free floor cell nearest the tree, k = their place in the list
+  const cells = [];
+  for (let y = 17; y <= 23; y++) for (let x = 21; x <= 33; x++) if (!blocked[idx(x, y)] && !isSeat[idx(x, y)]) cells.push({ x, y, d: Math.hypot(x - 27.5, (y - 20.5) * 1.3) });
+  cells.sort((a, b) => a.d - b.d);
+  return cells[Math.min(cells.length - 1, p.uids.indexOf(String(baseUid_(w.v.uid))) * 2)] || { x: w.home.x, y: w.home.y };
+}
+function* party(w, p) {
+  w.headset = false; standUp(w);
+  const spot = partySpot_(w, p);
+  yield* walkTo(w, spot.x, spot.y);
+  w.pose = 'dance'; w.dir = 'down';
+  while (partyOf_(w) && wantPresent(w) && !w.held && !townhallNow_()) { if (chance(0.2)) say(w, 'note', 1.4); yield rnd(2, 4); }
+  w.pose = 'stand';
+}
 function* sitFor(w, t) { while ((t > 0 || w.held) && !(w.summon && !w.held) && !w.fetch && !(w.present && !w.hidden && townhallNow_())) { t -= DT; yield 0; } }
 function* goHome(w) { yield* walkTo(w, w.home.x, w.home.y); placeAtHome_(w); }
 function placeAtHome_(w) {   // sit at their seat, or (no seat: townhall overflow) just stand there
@@ -1427,6 +1445,7 @@ function* life(w) {
     if (!wantPresent(w)) { if (w.present) yield* leave(w); yield 2; continue; }
     if (!w.present) yield* arrive(w);
     if (townhallNow_()) { yield* attendTownhall(w); if (!atDesk(w)) yield* goHome(w); continue; }   // then back to their desk
+    { const p = partyOf_(w); if (p && !w.held) { yield* party(w, p); if (!wantPresent(w)) continue; if (!atDesk(w)) yield* goHome(w); continue; } }
     if (w.held) yield () => !w.held;
     if (w.summon) { yield* attendMeeting(w); continue; }
     if (w.fetch) { yield* fetchDelivery(w); continue; }   // the food courier is at the door
@@ -3476,6 +3495,12 @@ function drawPerson(w) {
     let k = w.pose === 'walk' ? ['', 'A', '', 'B'][Math.floor(w.walkT * 7) % 4] : '';
     if ((w.dir === 'left' || w.dir === 'right') && k === 'B') k = 'A';
     c = F[w.dir + k]; sy = Y - 8; view = w.dir;
+    if (w.pose === 'dance') {   // the party: side to side on the beat, a little hop, now and then a turn
+      const beat = TIME * 3.2 + w.i * 0.7, b = Math.floor(beat), bar = Math.floor(beat / 8) % 4;
+      const d = bar === 1 ? 'left' : bar === 3 ? 'right' : 'down';
+      c = F[d + (d === 'down' ? ['A', '', 'B', ''][b % 4] : b % 2 ? 'A' : '')] || F[d]; view = d;
+      sx += [0, 1, 0, -1][b % 4]; sy = Y - 8 - (b % 2 ? 0 : 1);
+    }
   }
   if (w.mini) {   // a clone: Mini-Me
     if (!CLASSIC && !w.seated) groundShadow_(X + 4, Y + 8, 3);
@@ -4346,7 +4371,7 @@ let syncPeers = 0, lastSnapAt = 0, lastClaim = 0;
 const SNAP_MS = 250;
 const SYNC_V = 'v1:' + SEATS.length + ':' + workers.length;   // the same page version on both ends, or no syncing
 const BASE_WORKERS = workers.length;                           // visitors come after these
-const POSES = ['stand', 'walk', 'type', 'idle', 'eat', 'call'], FACES = ['up', 'down', 'left', 'right'];
+const POSES = ['stand', 'walk', 'type', 'idle', 'eat', 'call', 'dance'], FACES = ['up', 'down', 'left', 'right'];
 function relaySend_(o) { if (relay.ok) try { relay.ws.send(JSON.stringify(o)); } catch (e) {} }
 function setRole_(lead, peers) {
   syncPeers = peers | 0;
