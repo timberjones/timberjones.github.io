@@ -1397,6 +1397,7 @@ function* attendTownhall(w) {
 }
 function wantPresent(w) {
   if (w.present && townhallNow_()) return true;   // nobody heads home in the middle of a townhall
+  if (w.today && partyOf_(w)) return true;   // a party keeps them in until it ends (their usual hours or not)
   const h = world.hour;
   if (!w.today) return false;
   if ((h < w.in && !liveToday) || h >= w.out) return false;   // a live count means they're already here: no waiting for w.in
@@ -4758,8 +4759,15 @@ let pageTag = null;
 function checkForUpdate_() {
   if (typeof fetch !== 'function' || location.protocol === 'file:') return;
   fetch(location.pathname + '?check=' + Date.now(), { method: 'HEAD', cache: 'no-store' })
-    .then(r => r.ok ? r.headers.get('etag') || r.headers.get('last-modified') : null)
-    .then(tag => { if (!tag) return; if (pageTag == null) pageTag = tag; else if (tag !== pageTag) reloadFresh_(); })
+    .then(r => r.ok ? { tag: r.headers.get('etag') || r.headers.get('last-modified'), lm: Date.parse(r.headers.get('last-modified') || '') } : null)
+    .then(x => {
+      if (!x || !x.tag) return;
+      // Pages' cache ignores ?v=, so a reload right after an update can get the copy before it (2026-12-18): if the
+      // live page is newer than this copy, try again (every 5 min until we have it)
+      const mine = Date.parse(document.lastModified);
+      if (x.lm && mine && x.lm - mine > 120000) { reloadFresh_(); return; }
+      if (pageTag == null) pageTag = x.tag; else if (x.tag !== pageTag) reloadFresh_();
+    })
     .catch(() => {});
 }
 function reloadFresh_() {   // a new ?v= so the browser can't hand back its cached copy (Pages lets it keep one 10 min)
