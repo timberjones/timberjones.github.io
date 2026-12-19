@@ -2288,30 +2288,36 @@ function drawMess_() {   // on the floor, under everyone; captured once per amou
 const potluckNow_ = () => params.get('potluck') === '1' || (dn_(zoneDay().key) === dn_(HOLS.potluck[0]) && world.hour >= HOLS.potluck[1] && world.hour < HOLS.potluck[2]);
 SPOTS.potluck = { dur: [6, 14], icon: 'food', spots: [[38, 19, 'down'], [40, 19, 'down'], [41, 19, 'down'], [38, 26, 'up'], [39, 26, 'up'], [41, 26, 'up']]
   .filter(([x, y]) => FLOOR_SET_.has(idx(x, y))).map(([x, y, face]) => ({ x, y, face })) };
-const DISH_PAL = { W: '#ffffff', w: '#c4baa8', b: '#8a5a33', t: '#e0b06a', r: '#d9302a', g: '#3f9a4a', G: '#2a7034', y: '#f2c43c', Y: '#e89a2a', k: '#5a3a2a',
+const DISH_PAL = { W: '#ffffff', w: '#c4baa8', e: '#b8483a', u: '#5a8ac8', h: '#d8805a', b: '#8a5a33', t: '#e0b06a', r: '#d9302a', g: '#3f9a4a', G: '#2a7034', y: '#f2c43c', Y: '#e89a2a', k: '#5a3a2a',
   c: '#f2e6c8', n: '#c8945a', s: '#a8442a', o: '#b07a40', m: '#fbf8f0', q: '#c8dce8', d: '#6a3a20' };
-const DISHES = [   // [x, top y, rows]: top edge, then bottom edge (w = a plate's grey rim, so it shows on the white table)
-  [305, 163, ['bbbbbb', 'btrtgb', 'brtgtb', 'bbbbbb']],                 // Bruschetta Bites on a board
-  [311, 162, ['.wwww.', 'wyyyyw', 'wggggw', 'wyyryw', '.wwww.']],        // Causa Peruana: potato, avocado
-  [317, 162, ['kkkkkk', 'kcncck', 'kccgck', 'kncnck', 'kkkkkk']],        // Chicken Alfredo in its dish
-  [323, 163, ['.wwww.', 'wsssWw', 'wWsssw', '.wwww.']],                  // Taiwanese sausages
-  [329, 163, ['.oooo.', 'ogGgro', 'oGgGgo', '.oooo.']],                  // green salad in a wooden bowl
-  [305, 200, ['bbbbbb', 'btgtrb', 'brtrtb', 'bbbbbb']],                  // more Bruschetta Bites (two people brought them)
-  [311, 200, ['.wwww.', 'wrmrmw', 'wmgmrw', '.wwww.']],                  // Caprese salad
-  [317, 200, ['.wwww.', 'wyYyyw', 'wYygYw', '.wwww.']],                  // macaroni salad
-  [323, 200, ['.qqqq.', 'qcYdcq', 'qdcYdq', '.qqqq.']],                  // Skor bar chocolate trifle, in a glass bowl
-  [329, 200, ['.qqqq.', 'qdYcdq', 'qcdYcq', '.qqqq.']],                  // ...and the other one
+// Two bands, the table's full width: [x, top y, rows]. 8 px dishes edge to edge, so it looks full.
+const DISHES_TOP = [   // y 160-169: over the table's top rows, under whoever sits at row 21
+  [305, 161, ['bbbbbbbb', 'brtgbrtb', 'bttrbtgb', 'bbbbbbbb', 'brtgbtrb', 'btrtbgtb', 'bbbbbbbb']],   // Bruschetta Bites on a board
+  [313, 160, ['..wwww..', '.wWWWWw.', 'wWyyyyWw', 'wWggggWw', 'wWyyyyWw', 'wWyrryWw', '.wWWWWw.', '..wwww..']],   // Causa Peruana: potato, avocado
+  [321, 161, ['.eeeeee.', 'eccnccce', 'ecnccgce', 'ecccncce', 'ecgcccne', 'eccnccce', '.eeeeee.']],   // Chicken Alfredo in a baking dish
+  [329, 160, ['.ooooo.', 'oGgGgGo', 'ogrgGgo', 'oGgGrgo', 'ogGgGgo', 'oGgrgGo', '.ooooo.']],   // green salad in a wooden bowl
 ];
-let POTLUCK_CAP = null;
-function drawPotluck_() {
+const DISHES_BOTTOM = [   // y 198-206: over the table's bottom rows, under whoever sits at row 25
+  [305, 199, ['..wwww..', '.wWWWWw.', 'wWrmrmWw', 'wWmgmrWw', 'wWrmgmWw', '.wWWWWw.', '..wwww..']],   // Caprese salad
+  [313, 199, ['.uuuuuu.', 'uyYyyYyu', 'uYygYyYu', 'uyYyYygu', 'uYyyYyYu', '.uuuuuu.']],   // macaroni salad in a blue bowl
+  [321, 199, ['wwwwwwww', 'wsssshWw', 'wWsssssw', 'wsssshWw', 'wWsssshw', 'wwwwwwww']],   // Taiwanese sausages on a platter
+  [329, 198, ['.qqqqq.', 'qcYcdcq', 'qdcYcYq', 'qcdcYcq', 'qYcdcdq', 'qcYdcYq', '.qqqqq.']],   // Skor bar chocolate trifle, in a glass bowl
+];
+const POTLUCK_CAPS = [null, null];
+function drawPotluckBand_(k) {
   if (!potluckNow_()) return;
-  if (!POTLUCK_CAP) POTLUCK_CAP = capture_(303, 158, 35, 52, () => DISHES.forEach(([x, y, rows]) => drawMap_(rows, x, y, DISH_PAL)));
-  blitCap_(POTLUCK_CAP, 303, 158, 35, 52);
+  const y0 = k ? 196 : 158, list = k ? DISHES_BOTTOM : DISHES_TOP;
+  if (!POTLUCK_CAPS[k]) POTLUCK_CAPS[k] = capture_(303, y0, 35, 13, () => list.forEach(([x, y, rows]) => drawMap_(rows, x, y, DISH_PAL)));
+  blitCap_(POTLUCK_CAPS[k], 303, y0, 35, 13);
 }
-function drawDonutBox_(x, y) {   // the donuts, in their open box on the kitchen island
+function drawDonutBox_(x, y) {   // the donuts, a dozen-box with six left, open on the kitchen island
   if (!potluckNow_()) return;
-  box(x, y, 12, 6, '#f4c8d4'); R(x, y, 12, 1, '#fbe2ea');
-  [['#f08ab0', 1], ['#6a3a20', 5], ['#f2ebe0', 9]].forEach(([c, dx]) => { R(x + dx, y + 2, 3, 3, '#d8a060'); P(x + dx + 1, y + 3, '#f4c8d4'); P(x + dx, y + 2, c); P(x + dx + 2, y + 2, c); P(x + dx + 1, y + 4, c); });
+  box(x, y, 14, 9, '#f4c8d4'); R(x, y, 14, 1, '#fbe2ea');
+  const icing = ['#f08ab0', '#6a3a20', '#f2ebe0', '#f2c43c', '#f08ab0', '#6a3a20'];
+  for (let k = 0; k < 6; k++) {
+    const dx = x + 1 + (k % 3) * 4, dy = y + 1 + Math.floor(k / 3) * 4;
+    R(dx, dy, 4, 4, icing[k]); P(dx, dy, '#f4c8d4'); P(dx + 3, dy + 3, '#d8a060'); R(dx + 1, dy + 1, 2, 2, '#f4c8d4');   // a ring, hole in the middle
+  }
 }
 // ---- the elves (desk and cleanup): the delivery elf's sprites in three outfits, plus sitting at a desk, typing
 const CREW_PALS = [ELF_PAL, Object.assign({}, ELF_PAL, { G: '#d9302a', g: '#a8221e', T: '#d9302a', t: '#a8221e', L: '#2f8a46', H: '#2f8a46' }),
@@ -2963,7 +2969,8 @@ const DECOR = [
 ];
 function addDecor_() {   // into the sorted scene (buildDrawables)
   if (CHRISTMAS) STATIC.push({ key: (TREE_CORNER.y1 + 1) * C8 - 0.25, draw: drawXmasTree_ });
-  STATIC.push({ key: 26 * C8 - 0.29, draw: drawPotluck_ });   // over the kitchen table's last row (it checks the day itself)
+  STATIC.push({ key: 22 * C8, draw: () => drawPotluckBand_(0) });   // the potluck food (it checks the day itself): over the kitchen table's
+  STATIC.push({ key: 26 * C8, draw: () => drawPotluckBand_(1) });   // rows, under the people sitting beside it
   if (!HALLOWEEN) return;
   for (const [x, y, big, white, carved, row] of DECOR) STATIC.push({ key: row * C8 - 0.25, draw: () => drawPumpkin_(x, y, big, white ? WHITE_PUMPKIN : PUMPKIN_COL, carved) });
 }
@@ -3882,7 +3889,7 @@ function drawPropRaw_(p) {
       if (spotUser('water', 0)) for (let k = 0; k < 3; k++) { const ph = (TIME * 1.5 + k * 0.33) % 1; P(x + 2 + k, bottom - 14 - ph * 5, '#ffffff'); }
       break;
     }
-    case 'island': blit(SPR.island, x, y); drawSnacks_(x, y); drawDonutBox_(x + 2, y + 10); break;
+    case 'island': blit(SPR.island, x, y); drawSnacks_(x, y); drawDonutBox_(x + 1, y + 8); break;
     case 'counterV': {
       const top = y - 2;
       blit(SPR.counterV, x, top);
