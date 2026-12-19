@@ -2197,8 +2197,10 @@ function crewPlan_() {
   const desk = onDay_(key, HOLS.deskElves) ? 3 + (r() < 0.5 ? 1 : 0) : 0, clean = desk ? 0 : inRange_(key, HOLS.cleanup) ? 3 : 0;
   const ins = [0, 1, 2, 3].map(() => (clean ? 9 : 8.8) + r() * (clean ? 0.3 : 0.7));
   const outs = [0, 1, 2, 3].map(() => (clean ? 16.85 : 16.7) + r() * 0.4);
+  // the workshop elf: the first one in works at the kitchen table, building presents, so there's always one there (2026-12-21)
+  let shop = -1; for (let k = 0; k < desk; k++) if (shop < 0 || ins[k] < ins[shop]) shop = k;
   crewPlanKey = key;
-  return (crewPlanMemo = { desk, clean, ins, outs });
+  return (crewPlanMemo = { desk, clean, ins, outs, shop });
 }
 function crewMode_(e) {
   const p = crewPlan_(), h = world.hour;
@@ -2234,8 +2236,9 @@ const ELF_DESKS = deskSeats.filter(s => [14, 18, 24, 28, 34, 38].includes(s.x));
 const bumped_ = s => !!(s.occ && !crew.includes(s.occ)) || !!s.claimed || !!(s.owner && (s.owner.today || s.owner.present)) || workers.some(o => o.home === s && (o.today || o.present));
 // An island desk if there's one free, else a side seat at the kitchen table, else none (they dance by the tree) (2026-12-21)
 const ELF_LUNCH = LUNCH_SEATS.filter(s => s.face === 'left' || s.face === 'right');
+const shopElf_ = e => crewPlan_().shop === e.k;
 function elfSeat_(e) {
-  for (const list of [ELF_DESKS, ELF_LUNCH]) { const ok = list.filter(s => (!s.elf || s.elf === e) && !bumped_(s)); if (ok.length) return pick(ok); }
+  for (const list of shopElf_(e) ? [ELF_LUNCH, ELF_DESKS] : [ELF_DESKS, ELF_LUNCH]) { const ok = list.filter(s => (!s.elf || s.elf === e) && !bumped_(s)); if (ok.length) return pick(ok); }
   return null;
 }
 function* elfDance_(e, spd) {   // no seat anywhere: dance by the tree for a bit, then look again
@@ -2322,9 +2325,24 @@ function* crewOut_(e, spd) {
   Object.assign(e, { present: false, tx: -1, ty: -1, carry: false, broom: false });
 }
 function* deskShift_(e, spd) {
-  let nextBreak = TIME + rnd(600, 2400);
+  let nextBreak = TIME + rnd(600, 2400), nextSwap = TIME + rnd(900, 2100);
   while (crewMode_(e) === 'desk') {
-    if (!e.seat || bumped_(e.seat)) {   // find a desk (again, if its owner just came in)
+    // the others take turns: every 15-35 min, a desk elf goes to build presents at the kitchen table and a table elf
+    // goes back to a desk, if there's a free seat on the other side (2026-12-21)
+    if (!shopElf_(e) && e.seat && TIME >= nextSwap) {
+      nextSwap = TIME + rnd(900, 2100);
+      const other = (e.seat.kind === 'lunch' ? ELF_DESKS : ELF_LUNCH).filter(x => !x.elf && !bumped_(x));
+      if (other.length) {
+        const s = pick(other);
+        elfStand_(e); s.elf = e;
+        if (yield* walkTo(e, s.x, s.y, spd)) { elfSit_(e, s); if (chance(0.3)) say_(e, pick(elfLines_(e)), 3, true); }
+        else s.elf = null;
+        continue;
+      }
+    }
+    // the workshop elf at a desk (the kitchen table was full): back to the table as soon as a seat there frees up
+    const toShop = shopElf_(e) && e.seat && e.seat.kind !== 'lunch' && ELF_LUNCH.some(x => (!x.elf || x.elf === e) && !bumped_(x));
+    if (!e.seat || bumped_(e.seat) || toShop) {   // find a desk (again, if its owner just came in)
       elfStand_(e);
       const s = elfSeat_(e);
       if (!s) { yield* elfDance_(e, spd); continue; }
@@ -2333,7 +2351,7 @@ function* deskShift_(e, spd) {
       elfSit_(e, s);
       if (chance(0.3)) say_(e, pick(elfLines_(e)), 3, true);
     }
-    if (TIME >= nextBreak) {   // a trip to the kitchen, then back to the same desk if it's still free
+    if (TIME >= nextBreak && !shopElf_(e)) {   // a trip to the kitchen, then back to the same desk if it's still free (the workshop elf's already there)
       const s = e.seat, sp = pick([...SPOTS.coffee.spots, ...SPOTS.water.spots, ...SPOTS.fridge.spots]);
       elfStand_(e);
       if (s) s.elf = e;
