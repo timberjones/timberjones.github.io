@@ -1091,7 +1091,7 @@ amFloater2.floater = true;
 workers.push(amFloater2);
 const floaters = [floater, amFloater, buyerFloater, amFloater2];
 floaters.forEach(f => { f.prefers0 = f.prefers || null; });
-const deskFree_ = (s, w) => !(s.occ && s.occ !== w) && !(s.owner && s.owner !== w && (s.owner.today || s.owner.present))
+const deskFree_ = (s, w) => !(s.occ && s.occ !== w) && !s.elf && !(s.owner && s.owner !== w && (s.owner.today || s.owner.present))
   && !workers.some(o => o.floater && o !== w && o.today && o.home === s);
 function deskFor_(w, rf) { return w.prefers && deskFree_(w.prefers, w) ? w.prefers : freeDesk_(w, rf); }
 // Townhall days: more people than desks. Up to 30 extra people, created now (same on every screen) but drawn
@@ -2227,7 +2227,8 @@ for (const t of TABLES) if (t.tinsel != null) {
   for (let y = t.y0; y <= t.y1; y++) { add(t.x0 - 1, y, 'right'); add(t.x1 + 1, y, 'left'); }
 }
 const ELF_DESKS = deskSeats.filter(s => [14, 18, 24, 28, 34, 38].includes(s.x));   // the island desks
-const bumped_ = s => !!s.occ || !!(s.owner && (s.owner.today || s.owner.present));   // its owner's in (or someone sat down)
+// someone's in it, or it's someone's desk today: its owner, or a floater (or anyone) who has it for the day (2026-12-21: elves never share a chair)
+const bumped_ = s => !!(s.occ && !crew.includes(s.occ)) || !!(s.owner && (s.owner.today || s.owner.present)) || workers.some(o => o.home === s && (o.today || o.present));
 function elfSeat_(e) { const ok = ELF_DESKS.filter(s => (!s.elf || s.elf === e) && !bumped_(s)); return ok.length ? pick(ok) : null; }
 function elfSit_(e, s) { s.elf = e; Object.assign(e, { present: true, seat: s, px: s.x * C8, py: s.y * C8, tx: s.x, ty: s.y, dir: s.face, pose: 'sit' }); }
 function elfStand_(e) { if (e.seat) { if (e.seat.elf === e) e.seat.elf = null; e.seat = null; } if (e.pose === 'sit') e.pose = 'stand'; }
@@ -2324,8 +2325,8 @@ function* deskShift_(e, spd) {
       else if (s && s.elf === e) s.elf = null;
       continue;
     }
-    if (chance(0.02)) say_(e, pick(DESK_ELF_LINES), 3, true);
-    yield rnd(3, 6);
+    if (chance(0.004)) say_(e, pick(DESK_ELF_LINES), 3, true);
+    yield 1;   // checks every second whether someone needs the desk
   }
 }
 // what needs doing at this point of the cleanup: [x, y, face, pose]
@@ -2416,7 +2417,7 @@ function* mouseLife(m) {
       else if (r < 0.75) dest = pick(WALL_CELLS);
       else { const near = HOL_FLOOR.filter(([a, b]) => Math.abs(a - m.tx) + Math.abs(b - m.ty) <= 4); dest = pick(near.length ? near : WALL_CELLS); }
       m.act = '';
-      if (yield* walkTo(m, dest[0], dest[1], rnd(45, 65))) {
+      if (yield* walkTo(m, dest[0], dest[1], rnd(14, 20))) {   // a scamper, not a dash (was 45-65: too fast)
         m.pose = 'stand'; m.act = r < 0.3 ? 'nibble' : 'sniff';
         if (chance(0.07)) say_(m, pick(MOUSE_LINES), 3.5, true);
         yield r < 0.3 ? rnd(6, 16) : rnd(1.5, 7);
