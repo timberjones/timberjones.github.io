@@ -1155,6 +1155,9 @@ function thanksgivingDay_(key) {
   return m === 11 && d >= 22 && d <= 28 && new Date(y, 10, d).getDay() === 4;
 }
 const closedDay_ = key => thanksgivingDay_(key) || inRange_(key, HOLS.closed);
+// People on vacation, by user id (Eastern dates, back = the day they're back): never picked by the headcount
+const AWAY_IDS = [{ ids: ['2629', '2425', '2342'], from: '2026-12-22', back: '2027-1-4' }];   // already off for the holidays (2026-12-21)
+const awayId_ = (uid, key) => AWAY_IDS.some(a => a.ids.includes(String(uid).replace(/c\d+$/, '')) && dayNum_(key) >= dayNum_(a.from) && dayNum_(key) < dayNum_(a.back));
 const dayNum_ = key => { const [y, m, d] = key.split('-').map(Number); return (y * 12 + m) * 31 + d; };
 const away_ = (role, key) => AWAY.some(a => a.roles.includes(role) && dayNum_(key) >= dayNum_(a.from) && dayNum_(key) < dayNum_(a.back));
 // The random-look desks (no user id in KNOWN) go to office folks with no seat of their own: people in the feed (the
@@ -1284,7 +1287,10 @@ function pickRoster() {
   const n = Math.min(rest.length, want != null ? Math.max(0, want - workers.filter(w => (w.fixed || w === hrVisitor) && w.today).length) : Math.round(frac * rest.length));
   // people we know (a user id) fill the count first, in random order; the random-look desks only after them (2026-10-08)
   const known = w => w.variants.some(v => v.uid);
-  const order = rest.map(w => [r(), w]).sort((a, b) => (known(b[1]) - known(a[1])) || (a[0] - b[0])).map(p => p[1]);
+  // people on vacation (AWAY_IDS) aren't picked by the count (others fill it); a who's-in list still wins
+  const isAway = w => !ids && w.variants.some(v => v.uid != null && awayId_(v.uid, z.key));
+  rest.forEach(w => { if (isAway(w)) w.today = false; });
+  const order = rest.filter(w => !isAway(w)).map(w => [r(), w]).sort((a, b) => (known(b[1]) - known(a[1])) || (a[0] - b[0])).map(p => p[1]);
   order.forEach((w, i) => { w.today = ids ? listed(w) : i < n; });
   if (ids) {   // listed people with no desk at all (more folks than random-look desks) come in as overflow guests
     const seen = new Set(); workers.forEach(w => w.variants.forEach(v => { if (v.uid != null) seen.add(String(v.uid)); }));
@@ -1512,7 +1518,7 @@ function* activity(w) {
   if (w.floater && w.home.owner && w.home.owner !== w && w.home.owner.present) { yield* reseat(w); return; }   // the owner's back
   if (w.prefers && w.home !== w.prefers && deskFree_(w.prefers, w) && (w.prefers !== w.prefers0 || chance(0.3))) { yield* reseat(w); return; }   // his favourite desk is free again (or it's his for the day, see SEAT_DAYS: right away)
   if (HALLOWEEN && w.acts !== DESKBOUND ? chance(0.15) : HALLOWEEN && chance(0.04)) { yield* visit(w, 'snack'); return; }   // the candy pile on the island
-  if (potluckNow_() && SPOTS.potluck.spots.length && chance(w.acts !== DESKBOUND ? 0.15 : 0.05)) { yield* visit(w, 'potluck'); return; }   // the potluck table
+  if (potluckNow_() && SPOTS.potluck.spots.length && chance(w.acts !== DESKBOUND ? 0.2 : 0.06)) { yield* potluckEat_(w); return; }   // the potluck table
   const a = weighted(w.acts);
   if (a === 'reseat') { yield* reseat(w); return; }
   if (a === 'type') {
@@ -1659,6 +1665,31 @@ function* lunchAtTable(w) {
   }
   w.lunchDone = true;
   standUp(w);
+  yield* goHome(w);
+}
+// The potluck (2026-12-21): fill a plate at the end of the table, then sit down at it and eat for a few minutes (no
+// free seat: eat standing there, then back to the desk)
+function* potluckEat_(w) {
+  const S = SPOTS.potluck, spot = pick(S.spots.filter(x => !x.busy));
+  if (!spot) { yield* sitFor(w, rnd(6, 12)); return; }
+  spot.busy = w; standUp(w); yield 0.3;
+  const ok = yield* walkTo(w, spot.x, spot.y);
+  if (ok) { w.dir = spot.face; spot.using = w; say(w, 'food', 1.8); yield rnd(4, 8); spot.using = null; }
+  spot.busy = null;
+  const free = LUNCH_SEATS.filter(x => !x.occ && !x.claimed && !x.elf && !(x.owner && x.owner.present));
+  if (ok && free.length) {
+    const seat = pick(free);
+    seat.claimed = w;
+    const sat = yield* walkTo(w, seat.x, seat.y);
+    seat.claimed = false;
+    if (sat && !seat.occ && !seat.elf) {
+      sit(w, seat); w.pose = 'eat';
+      if (chance(0.4)) say(w, pick(['heart', 'smile', 'food']), 1.8);
+      const end = TIME + rnd(120, 300);
+      while (TIME < end && !w.summon && !w.fetch && !townhallNow_() && wantPresent(w)) yield 0.5;
+      standUp(w);
+    }
+  } else if (ok) yield rnd(10, 25);   // the table's full: eat standing up
   yield* goHome(w);
 }
 // meetings in the glass room top-right
@@ -2372,7 +2403,7 @@ function* deskShift_(e, spd) {
     // goes back to a desk, if there's a free seat on the other side (2026-12-21)
     if (!shopElf_(e) && e.seat && TIME >= nextSwap) {
       nextSwap = TIME + rnd(900, 2100);
-      const other = (e.seat.kind === 'lunch' ? ELF_DESKS : ELF_LUNCH).filter(x => !x.elf && !bumped_(x));
+      const other = (e.seat.kind === 'lunch' ? ELF_DESKS : potluckNow_() ? [] : ELF_LUNCH).filter(x => !x.elf && !bumped_(x));   // the potluck: the table's for the people
       if (other.length) {
         const s = pick(other);
         elfStand_(e); s.elf = e;
