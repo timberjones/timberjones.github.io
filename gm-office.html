@@ -80,7 +80,8 @@
     ?reindeer=1     the red-nosed Christmas reindeer comes in now (December only otherwise, once an hour; ?reindeer=0 = never)
     ?elf=1          an elf brings the big present now (otherwise with the tree, weekdays 9-5, every 5-15 min; ?elf=0 = never)
     ?date=2026-12-25  preview a date (Eastern): the holidays (see HOLS): desk elves Dec 21-24, mice Dec 24 eve-25,
-                    Santa's cleanup Dec 26-Jan 3 (try with ?time=13:00); ?mess=0.5 forces the wrapping paper on the floor (0-1)
+                    Santa's cleanup Dec 26-Jan 3 (try with ?time=13:00); ?mess=0.5 forces the wrapping paper on the floor (0-1);
+                    ?potluck=1 puts the potluck food out now
   Keys: N night, D day, C real clock, W cycle weather, B say a one-liner now, F fullscreen
 
   Drive your own character (and dress it up) on gm-user.html: it goes live here through the GM Office relay, a
@@ -729,10 +730,12 @@ for (const t of TABLES) blockRect(t.x0, t.y0, t.x1, t.y1);
 //   deskElves: the days elves work at the desks (the quiet days, and Dec 22, the product seat's last day, on the live headcount)
 //   miceFrom:  the mice come out (and stay all Christmas Day): [day, Eastern hour]
 //   closed:    the office is closed: nobody in, the live headcount is ignored, no night janitor
+//   potluck:   the kitchen table is full of food (the team's menu), people pop over for some (Dec 22, 11-5)
 //   cleanup:   Santa and his elves clean up, 9-5 every day, the decorations coming down bit by bit (gone by Jan 3)
 // The tree and the reindeer stay up through the closure; Jan 4 is back to normal.
 const HOLS = { quiet: ['2026-12-21', '2026-12-23', '2026-12-24'], deskElves: ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24'],
-  miceFrom: ['2026-12-24', 17], miceDay: '2026-12-25', closed: ['2026-12-25', '2027-1-3'], cleanup: ['2026-12-26', '2027-1-3'], noJanitor: ['2026-12-24', '2027-1-3'] };
+  miceFrom: ['2026-12-24', 17], miceDay: '2026-12-25', closed: ['2026-12-25', '2027-1-3'], cleanup: ['2026-12-26', '2027-1-3'], noJanitor: ['2026-12-24', '2027-1-3'],
+  potluck: ['2026-12-22', 11, 17] };   // the team potluck: food all over the kitchen table, [day, from, to (Eastern hours)]
 const dn_ = key => { const [y, m, d] = key.split('-').map(Number); return (y * 12 + m) * 31 + d; };
 const onDay_ = (key, list) => list.some(d => dn_(d) === dn_(key));
 const inRange_ = (key, r) => dn_(key) >= dn_(r[0]) && dn_(key) <= dn_(r[1]);
@@ -1509,6 +1512,7 @@ function* activity(w) {
   if (w.floater && w.home.owner && w.home.owner !== w && w.home.owner.present) { yield* reseat(w); return; }   // the owner's back
   if (w.prefers && w.home !== w.prefers && deskFree_(w.prefers, w) && (w.prefers !== w.prefers0 || chance(0.3))) { yield* reseat(w); return; }   // his favourite desk is free again (or it's his for the day, see SEAT_DAYS: right away)
   if (HALLOWEEN && w.acts !== DESKBOUND ? chance(0.15) : HALLOWEEN && chance(0.04)) { yield* visit(w, 'snack'); return; }   // the candy pile on the island
+  if (potluckNow_() && SPOTS.potluck.spots.length && chance(w.acts !== DESKBOUND ? 0.15 : 0.05)) { yield* visit(w, 'potluck'); return; }   // the potluck table
   const a = weighted(w.acts);
   if (a === 'reseat') { yield* reseat(w); return; }
   if (a === 'type') {
@@ -2181,7 +2185,8 @@ function drawElf(t) {
 // xmasStage_). Santa empties his sack out in the hallway now and then. Click any of them and they answer.
 const DANCE_ELF_LINES = ['Jingle bell rock!', 'No desk? No problem!', "Let's dance!"];
 const WORKSHOP_LINES = ['Tap tap tap!', 'One more for the sleigh!', "That's a wrap!", 'Where did I put the bows?'];
-const elfLines_ = e => e.pose === 'dance' ? DANCE_ELF_LINES : e.seat && e.seat.kind === 'lunch' ? WORKSHOP_LINES : DESK_ELF_LINES;
+const POTLUCK_ELF_LINES = ['Yum!', 'Is that a Skor bar trifle?', 'Save me a donut!', 'Best potluck ever!', 'Who made the Causa?'];
+const elfLines_ = e => e.pose === 'dance' ? DANCE_ELF_LINES : e.seat && e.seat.kind === 'lunch' ? (potluckNow_() ? POTLUCK_ELF_LINES : WORKSHOP_LINES) : DESK_ELF_LINES;
 const DESK_ELF_LINES = ['Checking it twice!', 'Naughty or nice... nice!', 'So many emails!', 'Is it lunch yet?', 'A quote for 200 candy canes!', 'Toy orders are way up!', 'Back to work, elves!'];
 const CREW_LINES = ['Sweep sweep sweep!', 'So much wrapping paper!', 'Careful with the tinsel!', 'One more box!', "This one's empty too!", 'Almost done, Santa!', 'Who opened all of these?'];
 const SANTA_LINES = ['Ho ho ho!', 'What a wonderful mess!', 'Who left these cookie crumbs?', 'Easy with those baubles!', 'Now, Dasher! Now, Dancer! Now, cleanup!', 'Merry Christmas to all!', 'Same time next year, elves!'];
@@ -2235,7 +2240,7 @@ const ELF_DESKS = deskSeats.filter(s => [14, 18, 24, 28, 34, 38].includes(s.x));
 // someone's in it, or it's someone's desk today: its owner, or a floater (or anyone) who has it for the day (2026-12-21: elves never share a chair)
 const bumped_ = s => !!(s.occ && !crew.includes(s.occ)) || !!s.claimed || !!(s.owner && (s.owner.today || s.owner.present)) || workers.some(o => o.home === s && (o.today || o.present));
 // An island desk if there's one free, else a side seat at the kitchen table, else none (they dance by the tree) (2026-12-21)
-const ELF_LUNCH = LUNCH_SEATS.filter(s => s.face === 'left' || s.face === 'right');
+const ELF_LUNCH = LUNCH_SEATS.filter(s => (s.face === 'left' || s.face === 'right') && s.y !== 23);   // not the middle ones: their work would sit on the tray (a point-and-pick marker)
 const shopElf_ = e => crewPlan_().shop === e.k;
 function elfSeat_(e) {
   for (const list of shopElf_(e) ? [ELF_LUNCH, ELF_DESKS] : [ELF_DESKS, ELF_LUNCH]) { const ok = list.filter(s => (!s.elf || s.elf === e) && !bumped_(s)); if (ok.length) return pick(ok); }
@@ -2277,6 +2282,36 @@ function drawMess_() {   // on the floor, under everyone; captured once per amou
   const n = Math.round(SCRAPS.length * messLevel_()), x0 = 6 * C8, w = (GX - 6) * C8, h = GY * C8;
   if (n !== messN) { messN = n; messCap = n ? capture_(x0, 0, w, h, () => { for (let k = 0; k < n; k++) drawScrap_(SCRAPS[k]); }) : null; }
   if (messCap) blitCap_(messCap, x0, 0, w, h);
+}
+// ---- the potluck (HOLS.potluck): the team's menu on the kitchen table, along its top and bottom edges (the middle is
+// the tray, a point-and-pick marker: nothing on it), and the donuts in their box on the kitchen island
+const potluckNow_ = () => params.get('potluck') === '1' || (dn_(zoneDay().key) === dn_(HOLS.potluck[0]) && world.hour >= HOLS.potluck[1] && world.hour < HOLS.potluck[2]);
+SPOTS.potluck = { dur: [6, 14], icon: 'food', spots: [[38, 19, 'down'], [40, 19, 'down'], [41, 19, 'down'], [38, 26, 'up'], [39, 26, 'up'], [41, 26, 'up']]
+  .filter(([x, y]) => FLOOR_SET_.has(idx(x, y))).map(([x, y, face]) => ({ x, y, face })) };
+const DISH_PAL = { W: '#ffffff', w: '#c4baa8', b: '#8a5a33', t: '#e0b06a', r: '#d9302a', g: '#3f9a4a', G: '#2a7034', y: '#f2c43c', Y: '#e89a2a', k: '#5a3a2a',
+  c: '#f2e6c8', n: '#c8945a', s: '#a8442a', o: '#b07a40', m: '#fbf8f0', q: '#c8dce8', d: '#6a3a20' };
+const DISHES = [   // [x, top y, rows]: top edge, then bottom edge (w = a plate's grey rim, so it shows on the white table)
+  [305, 163, ['bbbbbb', 'btrtgb', 'brtgtb', 'bbbbbb']],                 // Bruschetta Bites on a board
+  [311, 162, ['.wwww.', 'wyyyyw', 'wggggw', 'wyyryw', '.wwww.']],        // Causa Peruana: potato, avocado
+  [317, 162, ['kkkkkk', 'kcncck', 'kccgck', 'kncnck', 'kkkkkk']],        // Chicken Alfredo in its dish
+  [323, 163, ['.wwww.', 'wsssWw', 'wWsssw', '.wwww.']],                  // Taiwanese sausages
+  [329, 163, ['.oooo.', 'ogGgro', 'oGgGgo', '.oooo.']],                  // green salad in a wooden bowl
+  [305, 200, ['bbbbbb', 'btgtrb', 'brtrtb', 'bbbbbb']],                  // more Bruschetta Bites (two people brought them)
+  [311, 200, ['.wwww.', 'wrmrmw', 'wmgmrw', '.wwww.']],                  // Caprese salad
+  [317, 200, ['.wwww.', 'wyYyyw', 'wYygYw', '.wwww.']],                  // macaroni salad
+  [323, 200, ['.qqqq.', 'qcYdcq', 'qdcYdq', '.qqqq.']],                  // Skor bar chocolate trifle, in a glass bowl
+  [329, 200, ['.qqqq.', 'qdYcdq', 'qcdYcq', '.qqqq.']],                  // ...and the other one
+];
+let POTLUCK_CAP = null;
+function drawPotluck_() {
+  if (!potluckNow_()) return;
+  if (!POTLUCK_CAP) POTLUCK_CAP = capture_(303, 158, 35, 52, () => DISHES.forEach(([x, y, rows]) => drawMap_(rows, x, y, DISH_PAL)));
+  blitCap_(POTLUCK_CAP, 303, 158, 35, 52);
+}
+function drawDonutBox_(x, y) {   // the donuts, in their open box on the kitchen island
+  if (!potluckNow_()) return;
+  box(x, y, 12, 6, '#f4c8d4'); R(x, y, 12, 1, '#fbe2ea');
+  [['#f08ab0', 1], ['#6a3a20', 5], ['#f2ebe0', 9]].forEach(([c, dx]) => { R(x + dx, y + 2, 3, 3, '#d8a060'); P(x + dx + 1, y + 3, '#f4c8d4'); P(x + dx, y + 2, c); P(x + dx + 2, y + 2, c); P(x + dx + 1, y + 4, c); });
 }
 // ---- the elves (desk and cleanup): the delivery elf's sprites in three outfits, plus sitting at a desk, typing
 const CREW_PALS = [ELF_PAL, Object.assign({}, ELF_PAL, { G: '#d9302a', g: '#a8221e', T: '#d9302a', t: '#a8221e', L: '#2f8a46', H: '#2f8a46' }),
@@ -2504,7 +2539,15 @@ function drawElfWorkshop_(e, F, X, Y) {
   const s = e.seat, right = s.face !== 'left';
   if (e.sitSeat !== s) { e.sitSeat = s; e.sitT = TIME; }   // just sat down
   const age = TIME - e.sitT, sx = X + (s.back || 0) + (right ? 2 : -1), sy = Y + 8 - 15 - 1 + (s.dy || 0);
-  const ix = right ? sx + 12 : sx - 8, yb = sy + 12, bx = right ? ix + 8 : ix - 8;   // the present in front, the toolbox beyond it
+  if (potluckNow_()) {   // the potluck's on: no room on the table, so it tucks into a donut instead (a bite now and then)
+    const bite = (TIME * 0.7 + e.k * 0.37) % 1 < 0.25, hx = right ? sx + 8 : sx - 2, hy = sy + (bite ? 7 : 9);
+    blit(F[(right ? 'sitRight' : 'sitLeft') + (bite ? 'B' : 'A')], sx, sy);
+    R(hx, hy, 3, 3, ['#f08ab0', '#6a3a20', '#f2ebe0'][e.k % 3]); P(hx + 1, hy + 1, '#c8965a');   // a donut, iced
+    e.headX = sx + 4; e.headTop = sy; e.box = [sx - 1, sy, 11, 15];
+    return;
+  }
+  const yb = Math.min(sy + 12, 168);   // on the table's top edge, never on its tray (a point-and-pick marker)
+  const ix = right ? sx + 12 : sx - 8, bx = right ? ix + 8 : ix - 8;   // the present in front, the toolbox beyond it
   const cyc = (age - 0.8) % 40, n = Math.floor(Math.max(0, age - 0.8) / 40), hammering = age > 0.8 && cyc < 28;
   const hit = hammering && (TIME * 3 + e.k * 0.3) % 1 < 0.5;
   blit(F[(right ? 'sitRight' : 'sitLeft') + (hit ? 'B' : 'A')], sx, sy);
@@ -2920,6 +2963,7 @@ const DECOR = [
 ];
 function addDecor_() {   // into the sorted scene (buildDrawables)
   if (CHRISTMAS) STATIC.push({ key: (TREE_CORNER.y1 + 1) * C8 - 0.25, draw: drawXmasTree_ });
+  STATIC.push({ key: 26 * C8 - 0.29, draw: drawPotluck_ });   // over the kitchen table's last row (it checks the day itself)
   if (!HALLOWEEN) return;
   for (const [x, y, big, white, carved, row] of DECOR) STATIC.push({ key: row * C8 - 0.25, draw: () => drawPumpkin_(x, y, big, white ? WHITE_PUMPKIN : PUMPKIN_COL, carved) });
 }
@@ -3838,7 +3882,7 @@ function drawPropRaw_(p) {
       if (spotUser('water', 0)) for (let k = 0; k < 3; k++) { const ph = (TIME * 1.5 + k * 0.33) % 1; P(x + 2 + k, bottom - 14 - ph * 5, '#ffffff'); }
       break;
     }
-    case 'island': blit(SPR.island, x, y); drawSnacks_(x, y); break;
+    case 'island': blit(SPR.island, x, y); drawSnacks_(x, y); drawDonutBox_(x + 2, y + 10); break;
     case 'counterV': {
       const top = y - 2;
       blit(SPR.counterV, x, top);
@@ -4918,7 +4962,7 @@ let okTexts = null, okFeed = null;
 function okText_(t) {   // only lines this page could have said itself, so a forged snapshot can't put words on the TV
   if (!okTexts || okFeed !== feed) {
     okFeed = feed;
-    const all = [].concat(CLICK_LINES, [ANGRY_LINE, WOOF, CFO_LINE], GOBBLE, REINDEER_LINES, ELF_LINES, DESK_ELF_LINES, DANCE_ELF_LINES, WORKSHOP_LINES, CREW_LINES, SANTA_LINES, MOUSE_LINES, GREETINGS.morning, GREETINGS.bye, COURIER_LINES, WATER_LINES, JANITOR_SONGS, JANITOR_WHO, JANITOR_SHRUG);
+    const all = [].concat(CLICK_LINES, [ANGRY_LINE, WOOF, CFO_LINE], GOBBLE, REINDEER_LINES, ELF_LINES, DESK_ELF_LINES, DANCE_ELF_LINES, WORKSHOP_LINES, POTLUCK_ELF_LINES, CREW_LINES, SANTA_LINES, MOUSE_LINES, GREETINGS.morning, GREETINGS.bye, COURIER_LINES, WATER_LINES, JANITOR_SONGS, JANITOR_WHO, JANITOR_SHRUG);
     for (const k in ROLES) if (ROLES[k].lines) all.push(...ROLES[k].lines);
     for (const k in ACTIONS) for (const a of ACTIONS[k]) if (a.lines) all.push(...a.lines);
     if (feed) for (const e of feed.feed) if (Array.isArray(e.speech)) all.push(...e.speech);
