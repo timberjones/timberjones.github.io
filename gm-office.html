@@ -2180,6 +2180,8 @@ function drawElf(t) {
 // up the wrapping paper, cart boxes out to the hallway, and take down the tinsel and then the tree's trimmings (see
 // xmasStage_). Santa empties his sack out in the hallway now and then. Click any of them and they answer.
 const DANCE_ELF_LINES = ['Jingle bell rock!', 'No desk? No problem!', "Let's dance!"];
+const WORKSHOP_LINES = ['Tap tap tap!', 'One more for the sleigh!', "That's a wrap!", 'Where did I put the bows?'];
+const elfLines_ = e => e.pose === 'dance' ? DANCE_ELF_LINES : e.seat && e.seat.kind === 'lunch' ? WORKSHOP_LINES : DESK_ELF_LINES;
 const DESK_ELF_LINES = ['Checking it twice!', 'Naughty or nice... nice!', 'So many emails!', 'Is it lunch yet?', 'A quote for 200 candy canes!', 'Toy orders are way up!', 'Back to work, elves!'];
 const CREW_LINES = ['Sweep sweep sweep!', 'So much wrapping paper!', 'Careful with the tinsel!', 'One more box!', "This one's empty too!", 'Almost done, Santa!', 'Who opened all of these?'];
 const SANTA_LINES = ['Ho ho ho!', 'What a wonderful mess!', 'Who left these cookie crumbs?', 'Easy with those baubles!', 'Now, Dasher! Now, Dancer! Now, cleanup!', 'Merry Christmas to all!', 'Same time next year, elves!'];
@@ -2329,7 +2331,7 @@ function* deskShift_(e, spd) {
       s.elf = e;   // spoken for
       if (!(yield* walkTo(e, s.x, s.y, spd))) { s.elf = null; yield 5; continue; }
       elfSit_(e, s);
-      if (chance(0.3)) say_(e, pick(DESK_ELF_LINES), 3, true);
+      if (chance(0.3)) say_(e, pick(elfLines_(e)), 3, true);
     }
     if (TIME >= nextBreak) {   // a trip to the kitchen, then back to the same desk if it's still free
       const s = e.seat, sp = pick([...SPOTS.coffee.spots, ...SPOTS.water.spots, ...SPOTS.fridge.spots]);
@@ -2341,7 +2343,7 @@ function* deskShift_(e, spd) {
       else if (s && s.elf === e) s.elf = null;
       continue;
     }
-    if (chance(0.004)) say_(e, pick(DESK_ELF_LINES), 3, true);
+    if (chance(0.004)) say_(e, pick(elfLines_(e)), 3, true);
     yield 1;   // checks every second whether someone needs the desk
   }
 }
@@ -2454,6 +2456,8 @@ function drawBroom_(sx, sy, dir, sweeping) {   // sy: where the elf's sprite top
 }
 function drawCrewElf(e) {
   const F = crewFrames_(e.k), X = snap(e.px), Y = snap(e.py);
+  if (e.pose === 'sit' && e.seat && e.seat.kind === 'lunch') { drawElfWorkshop_(e, F, X, Y); return; }   // the kitchen table: building a present
+  e.sitSeat = null;
   if (e.pose === 'sit' && e.seat) {   // at a desk: typing in bursts
     const s = e.seat, typing = (TIME * 0.5 + e.k * 0.37) % 1 < 0.7, f = typing && ((TIME * 8 + e.k) | 0) % 2 ? 'B' : 'A';
     const sx = X + (s.back || 0) + (s.face === 'left' ? -1 : 2), sy = Y + 8 - 15 - 1 + (s.dy || 0);   // on the chair, up to the desk
@@ -2474,6 +2478,40 @@ function drawCrewElf(e) {
   if (e.carry && e.dir !== 'up') drawCarton_(gx, sy + 16, 9, 7);
   if (broom && e.dir !== 'up') drawBroom_(sx, sy + lift, e.dir, e.pose === 'sweep');
   e.headX = sx + 4; e.headTop = sy; e.box = e.carry ? [sx - 5, sy, 19, 16] : [sx - 1, sy, 11, 15];
+}
+// At the kitchen table (no computer there): a toolbox appears out of thin air (a poof of sparkles) and the elf builds
+// a present, hammering: planks, then a box, then it's wrapped, and on to the next, about 40 s each (2026-12-21)
+const BUILD_COLS = [['#d9302a', '#f2c43c'], ['#2f8a46', '#f2ebe0'], ['#3b6fd6', '#f2ebe0'], ['#8b5cf6', '#f2c43c']];
+function drawElfWorkshop_(e, F, X, Y) {
+  const s = e.seat, right = s.face !== 'left';
+  if (e.sitSeat !== s) { e.sitSeat = s; e.sitT = TIME; }   // just sat down
+  const age = TIME - e.sitT, sx = X + (s.back || 0) + (right ? 2 : -1), sy = Y + 8 - 15 - 1 + (s.dy || 0);
+  const ix = right ? sx + 12 : sx - 8, yb = sy + 12, bx = right ? ix + 8 : ix - 8;   // the present in front, the toolbox beyond it
+  const cyc = (age - 0.8) % 40, n = Math.floor(Math.max(0, age - 0.8) / 40), hammering = age > 0.8 && cyc < 28;
+  const hit = hammering && (TIME * 3 + e.k * 0.3) % 1 < 0.5;
+  blit(F[(right ? 'sitRight' : 'sitLeft') + (hit ? 'B' : 'A')], sx, sy);
+  if (age < 0.8) {   // poof!
+    const r = 2 + age * 9;
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; P(Math.round(bx + 3 + Math.cos(a) * r), Math.round(yb - 3 + Math.sin(a) * r * 0.7), k % 2 ? '#fff6c0' : '#f2c43c'); }
+    if (age > 0.4) { box(bx, yb - 3, 6, 3, '#d9302a'); }
+    e.headX = sx + 4; e.headTop = sy; e.box = [sx - 1, sy, 11, 15];
+    return;
+  }
+  box(bx, yb - 3, 6, 3, '#d9302a'); R(bx, yb - 1, 6, 1, '#a8221e'); R(bx + 1, yb - 5, 4, 1, '#6a6a72'); P(bx + 1, yb - 4, '#6a6a72'); P(bx + 4, yb - 4, '#6a6a72');   // the toolbox and its handle
+  const [c, rb] = BUILD_COLS[(n + e.k) % BUILD_COLS.length];
+  let top;
+  if (cyc < 14) { R(ix, yb - 1, 6, 1, '#c8965a'); R(ix + 1, yb - 2, 4, 1, '#a07444'); top = yb - 2; if (cyc > 7) { R(ix, yb - 3, 6, 1, '#c8965a'); top = yb - 3; } }   // planks
+  else if (cyc < 28) { box(ix, yb - 4, 6, 4, '#c8965a'); R(ix, yb - 4, 6, 1, '#e0b47a'); top = yb - 4; }   // nailed into a box
+  else {   // wrapped, with a bow (and a twinkle)
+    box(ix, yb - 4, 6, 4, c); R(ix + 3, yb - 4, 1, 4, rb); R(ix, yb - 2, 6, 1, rb); P(ix + 2, yb - 5, rb); P(ix + 4, yb - 5, rb);
+    if ((TIME * 2 + e.k) % 1 < 0.2) P(ix + 5, yb - 6, '#ffffff');
+  }
+  if (hammering) {   // the hammer, from its hand down onto the work
+    const hx = right ? sx + 8 : sx, hy = sy + 10, cx = ix + 3, cy = hit ? top - 2 : top - 6;
+    lineP_(hx, hy, cx, cy + 1, '#8a5a33'); R(cx - 1, cy - 1, 3, 2, '#7a7a82');
+    if (hit && (TIME * 3 + e.k * 0.3) % 1 < 0.12) { P(cx - 2, top - 1, '#fff6c0'); P(cx + 2, top - 1, '#fff6c0'); }   // a little spark on each tap
+  }
+  e.headX = sx + 4; e.headTop = sy; e.box = [sx - 1, sy, 11, 15];
 }
 // a little grey mouse (11 x 5, side view only: going up or down it keeps its last side). E ear, e eye, N nose, T tail, f feet
 const MOUSE_A = ['.......EE..', '....BBBBBe.', 'TT.BBBBBBBN', '..TbBBBBb..', '....f..f...'];
@@ -4862,7 +4900,7 @@ let okTexts = null, okFeed = null;
 function okText_(t) {   // only lines this page could have said itself, so a forged snapshot can't put words on the TV
   if (!okTexts || okFeed !== feed) {
     okFeed = feed;
-    const all = [].concat(CLICK_LINES, [ANGRY_LINE, WOOF, CFO_LINE], GOBBLE, REINDEER_LINES, ELF_LINES, DESK_ELF_LINES, DANCE_ELF_LINES, CREW_LINES, SANTA_LINES, MOUSE_LINES, GREETINGS.morning, GREETINGS.bye, COURIER_LINES, WATER_LINES, JANITOR_SONGS, JANITOR_WHO, JANITOR_SHRUG);
+    const all = [].concat(CLICK_LINES, [ANGRY_LINE, WOOF, CFO_LINE], GOBBLE, REINDEER_LINES, ELF_LINES, DESK_ELF_LINES, DANCE_ELF_LINES, WORKSHOP_LINES, CREW_LINES, SANTA_LINES, MOUSE_LINES, GREETINGS.morning, GREETINGS.bye, COURIER_LINES, WATER_LINES, JANITOR_SONGS, JANITOR_WHO, JANITOR_SHRUG);
     for (const k in ROLES) if (ROLES[k].lines) all.push(...ROLES[k].lines);
     for (const k in ACTIONS) for (const a of ACTIONS[k]) if (a.lines) all.push(...a.lines);
     if (feed) for (const e of feed.feed) if (Array.isArray(e.speech)) all.push(...e.speech);
@@ -5174,7 +5212,7 @@ function poke_(w) {
   if (w === reindeer) { say_(w, pick(REINDEER_LINES), 3, true); return; }
   if (w === elf) { say_(w, pick(ELF_LINES), 3, true); return; }
   if (w === santa) { say_(w, pick(SANTA_LINES), 3.5, true); return; }
-  if (crew.includes(w)) { say_(w, pick(w.broom || w.carry ? CREW_LINES : w.pose === 'dance' ? DANCE_ELF_LINES : DESK_ELF_LINES), 3, true); return; }
+  if (crew.includes(w)) { say_(w, pick(w.broom || w.carry ? CREW_LINES : elfLines_(w)), 3, true); return; }
   if (mice.includes(w)) { say_(w, pick(MOUSE_LINES), 3.5, true); return; }
   if (w.angryUntil > TIME) return;   // still cross: clicks do nothing
   w.pokes = (w.pokes || []).filter(t => TIME - t < CLICK_WINDOW);
