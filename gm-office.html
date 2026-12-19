@@ -79,6 +79,8 @@
     ?gifts=8        that many presents under the tree, 0-16 (otherwise 1 on Dec 1, growing to 16 by Dec 25)
     ?reindeer=1     the red-nosed Christmas reindeer comes in now (December only otherwise, once an hour; ?reindeer=0 = never)
     ?elf=1          an elf brings the big present now (otherwise with the tree, weekdays 9-5, every 5-15 min; ?elf=0 = never)
+    ?date=2026-12-25  preview a date (Eastern): the holidays (see HOLS): desk elves Dec 21-24, mice Dec 24 eve-25,
+                    Santa's cleanup Dec 26-Jan 3 (try with ?time=13:00); ?mess=0.5 forces the wrapping paper on the floor (0-1)
   Keys: N night, D day, C real clock, W cycle weather, B say a one-liner now, F fullscreen
 
   Drive your own character (and dress it up) on gm-user.html: it goes live here through the GM Office relay, a
@@ -146,7 +148,12 @@ function zoneDay() {   // weekday + date key in the office's time zone (?day=tue
   if (dayMemo && now - dayMemoAt < 1000) return dayMemo;
   dayMemoAt = now; return (dayMemo = zoneDay_());
 }
+const DATE_PARAM = (params.get('date') || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);   // ?date=2026-12-25 previews that date
 function zoneDay_() {
+  if (DATE_PARAM) {
+    const y = +DATE_PARAM[1], m = +DATE_PARAM[2], d = +DATE_PARAM[3];
+    return { wd: DAY_PARAM || WEEKDAYS[new Date(y, m - 1, d).getDay()], key: `${y}-${m}-${d}${DAY_PARAM ? '-' + DAY_PARAM : ''}` };
+  }
   const o = {}; for (const p of dayFmt.formatToParts(new Date())) o[p.type] = p.value;
   return { wd: DAY_PARAM || o.weekday.toLowerCase().slice(0, 3), key: `${o.year}-${o.month}-${o.day}${DAY_PARAM ? '-' + DAY_PARAM : ''}` };
 }
@@ -717,7 +724,20 @@ for (const t of TABLES) blockRect(t.x0, t.y0, t.x1, t.y1);
 // the Christmas tree's spot: right of the office TV, tucked against the washroom's right wall at the top of the kitchen,
 // above the (shortened) counter (2026-12-08; was the bottom-right corner under the bar table). Only blocked while it's
 // up: the kitchen is still reached past the island (x 30) and round its right side.
-const XMAS_UP = params.has('xmas') ? params.get('xmas') !== '0' : zoneDay_().key.split('-')[1] === '12';
+// The 2026 holidays (2026-12-19). Eastern dates 'y-m-d', compared as numbers (keys aren't zero-padded: 2027-1-3).
+//   quiet:     few people in (2-4, the product seat empty) and elves working at the empty island desks
+//   deskElves: the days elves work at the desks (the quiet days, and Dec 22, the product seat's last day, on the live headcount)
+//   miceFrom:  the mice come out (and stay all Christmas Day): [day, Eastern hour]
+//   closed:    the office is closed: nobody in, the live headcount is ignored, no night janitor
+//   cleanup:   Santa and his elves clean up, 9-5 every day, the decorations coming down bit by bit (gone by Jan 3)
+// The tree and the reindeer stay up through the closure; Jan 4 is back to normal.
+const HOLS = { quiet: ['2026-12-21', '2026-12-23', '2026-12-24'], deskElves: ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24'],
+  miceFrom: ['2026-12-24', 17], miceDay: '2026-12-25', closed: ['2026-12-25', '2027-1-3'], cleanup: ['2026-12-26', '2027-1-3'], noJanitor: ['2026-12-24', '2027-1-3'] };
+const dn_ = key => { const [y, m, d] = key.split('-').map(Number); return (y * 12 + m) * 31 + d; };
+const onDay_ = (key, list) => list.some(d => dn_(d) === dn_(key));
+const inRange_ = (key, r) => dn_(key) >= dn_(r[0]) && dn_(key) <= dn_(r[1]);
+const xmasSeason_ = key => key.split('-')[1] === '12' || inRange_(key, HOLS.closed);   // December, and the closure into January
+const XMAS_UP = params.has('xmas') ? params.get('xmas') !== '0' : xmasSeason_(zoneDay_().key);
 const TREE_CORNER = { x0: 27, x1: 28, y0: 20, y1: 21 };
 if (XMAS_UP) {
   blockRect(TREE_CORNER.x0, TREE_CORNER.y0, TREE_CORNER.x1, TREE_CORNER.y1);
@@ -1126,10 +1146,12 @@ const lunchTime = w => world.hour >= w.lunch && world.hour < w.lunch + w.lunchLe
 const AWAY = [{ roles: ['ceo', 'coo', 'cfo'], from: '2026-10-13', back: '2026-10-27' }];   // execs on vacation (2026-10-13)
 // Office closed: US Thanksgiving (the fourth Thursday of November). Nobody comes in unless the live headcount sees
 // someone (2026-11-26); the turkey flock has the place (see FLOCK_DAY).
-function closedDay_(key) {
+// Also closed over the holidays (HOLS.closed): then nobody comes in at all, whatever the live headcount says.
+function thanksgivingDay_(key) {
   const [y, m, d] = key.split('-').map(Number);
   return m === 11 && d >= 22 && d <= 28 && new Date(y, 10, d).getDay() === 4;
 }
+const closedDay_ = key => thanksgivingDay_(key) || inRange_(key, HOLS.closed);
 const dayNum_ = key => { const [y, m, d] = key.split('-').map(Number); return (y * 12 + m) * 31 + d; };
 const away_ = (role, key) => AWAY.some(a => a.roles.includes(role) && dayNum_(key) >= dayNum_(a.from) && dayNum_(key) < dayNum_(a.back));
 // The random-look desks (no user id in KNOWN) go to office folks with no seat of their own: people in the feed (the
@@ -1219,7 +1241,9 @@ let liveCount = null;  // { day, n, pm: { n, h } } from the relay
 let liveToday = false;   // there's a live count for today: the people it counted are in now (2026-10-08), see wantPresent
 function pickRoster() {
   const z = zoneDay();
-  const lc = PEOPLE == null && liveCount && liveCount.day === z.key ? liveCount : null;
+  // the holidays: closed, or a quiet day the product seat's out (its laptop sends the count): a stray count is ignored (2026-12-19)
+  const quiet = onDay_(z.key, HOLS.quiet);
+  const lc = PEOPLE == null && liveCount && liveCount.day === z.key && !quiet && !closedDay_(z.key) ? liveCount : null;
   liveToday = !!lc;
   const pm = lc && lc.pm ? lc.pm : null;
   const ns = lc ? [lc.n, pm && pm.n].filter(v => v != null) : [];
@@ -1250,7 +1274,10 @@ function pickRoster() {
   // the count comes from the product laptop, so a count for today means that seat is in, whatever the day (2026-10-08)
   workers.forEach(w => { if (w.fixed) w.today = !away_(w.role, z.key) && ((lc && w.home.code === 'product-1') || (weekday && (!ROLES[w.role].days || ROLES[w.role].days.includes(z.wd)))); });
   if (ids) workers.forEach(w => { if (w.fixed) w.today = listed(w); });   // a who's-in list names the product seat too (2026-12-18: left off on a remote day)
+  // a quiet holiday day: the product seat's out (stays empty), each exec comes in a third of the time, and 2-4 others
+  if (quiet) workers.forEach(w => { if (w.fixed) w.today = w.today && w.home.code !== 'product-1' && r() < 0.33; });
   let want = PEOPLE != null ? PEOPLE : live;
+  if (quiet && want == null) want = 2 + Math.floor(r() * 3) + workers.filter(w => (w.fixed || w === hrVisitor) && w.today).length;
   const n = Math.min(rest.length, want != null ? Math.max(0, want - workers.filter(w => (w.fixed || w === hrVisitor) && w.today).length) : Math.round(frac * rest.length));
   // people we know (a user id) fill the count first, in random order; the random-look desks only after them (2026-10-08)
   const known = w => w.variants.some(v => v.uid);
@@ -1332,7 +1359,7 @@ function townhallSpot_(w) {
 }
 // A free chair in the open space for someone whose seat is in a small office or the conference room.
 function openSeat_(w) {
-  const ok = SEATS.filter(x => !offLimits_(x) && (x.kind === 'desk' || x.kind === 'lunch' || x.kind === 'bar') && !x.occ
+  const ok = SEATS.filter(x => !offLimits_(x) && (x.kind === 'desk' || x.kind === 'lunch' || x.kind === 'bar') && !x.occ && !x.elf
     && !(x.owner && x.owner !== w && (x.owner.today || x.owner.present)));
   ok.sort((a, b) => (Math.abs(a.x - w.tx) + Math.abs(a.y - w.ty)) - (Math.abs(b.x - w.tx) + Math.abs(b.y - w.ty)));
   return ok[0] || null;
@@ -1784,7 +1811,7 @@ const turkey = newTurkey_();
 const thanksgiving_ = () => {
   if (params.get('turkey') === '0' || params.get('flock') === '0') return false;
   if (params.get('flock') === '1') return true;
-  return closedDay_(zoneDay_().key);
+  return thanksgivingDay_(zoneDay_().key);
 };
 const FLOCK_DAY = thanksgiving_();
 const turkeys = [turkey];
@@ -1928,7 +1955,7 @@ const DEER_U_B = DEER_U_A.map((r, j) => j === 21 ? '....Bl.....H....' : j === 22
 const DEER_PAL = { A: '#d8bd8c', a: '#9c7c52', B: '#8b5a33', b: '#5e3b20', c: '#dcc09a', e: '#1a1214', N: '#e3201c', n: '#ff6a58', R: '#c22a2a', Y: '#f2c43c', T: '#f2ebe0', l: '#6a4226', H: '#2e1e14' };
 const REINDEER_LINES = ['Jingle jingle!', 'Merry Christmas!', 'Snort!', 'Happy holidays!', 'Has anyone seen Santa?', 'Anyone got a carrot?'];
 // @shared-end
-const REINDEER_ON = params.has('reindeer') ? params.get('reindeer') !== '0' : zoneDay_().key.split('-')[1] === '12';
+const REINDEER_ON = params.has('reindeer') ? params.get('reindeer') !== '0' : xmasSeason_(zoneDay_().key);   // December, and through the holiday closure (to Jan 3)
 let reindeerPending = params.get('reindeer') === '1';
 const reindeer = newTurkey_();   // same bits as a turkey: where it is, which way it faces, its speech anchor
 let DEER_FRAMES = null;
@@ -2143,6 +2170,322 @@ function drawElf(t) {
   t.box = t.carry ? [sx - 5, sy, 19, 16] : [sx - 1, sy, 11, 15];
 }
 
+// ---------------------------------------------------------------- the holidays: desk elves, mice, Santa's cleanup (2026-12-19)
+// Dates in HOLS (next to the tree). ?date=2026-12-25 previews a day.
+// Desk elves (HOLS.deskElves, Dec 21-24): 3-4 elves come in around 9, sit at empty island desks and type away, wander to
+// the kitchen now and then, and head home around 5. If a desk's owner turns up, its elf moves to another desk.
+// Mice (Dec 24 from 5 pm and all Christmas Day): with the office empty, 4 mice come out. ("Not a creature was stirring,
+// not even a mouse"... well.) They scurry along the walls, sniff about and nibble crumbs in the kitchen.
+// The cleanup (HOLS.cleanup, Dec 26-Jan 3, 9-5 every day): Santa, sack on his back, and 3 elves with brooms. They sweep
+// up the wrapping paper, cart boxes out to the hallway, and take down the tinsel and then the tree's trimmings (see
+// xmasStage_). Santa empties his sack out in the hallway now and then. Click any of them and they answer.
+const DESK_ELF_LINES = ['Checking it twice!', 'Naughty or nice... nice!', 'So many emails!', 'Is it lunch yet?', 'A quote for 200 candy canes!', 'Toy orders are way up!', 'Back to work, elves!'];
+const CREW_LINES = ['Sweep sweep sweep!', 'So much wrapping paper!', 'Careful with the tinsel!', 'One more box!', "This one's empty too!", 'Almost done, Santa!', 'Who opened all of these?'];
+const SANTA_LINES = ['Ho ho ho!', 'What a wonderful mess!', 'Who left these cookie crumbs?', 'Easy with those baubles!', 'Now, Dasher! Now, Dancer! Now, cleanup!', 'Merry Christmas to all!', 'Same time next year, elves!'];
+const MOUSE_LINES = ['Squeak!', "'Twas the night before Christmas...", 'Not a creature was stirring... except us!', 'Not even a mouse? Oops.', 'The stockings were hung by the chimney with care.', 'Happy Christmas to all, and to all a good night!', 'Any cookies left?'];
+const CREW_POSES = ['stand', 'walk', 'sit', 'sweep', 'reach'];
+// who works today and when: from the date, so every screen agrees
+let crewPlanKey = '', crewPlanMemo = null;
+function crewPlan_() {
+  const key = zoneDay().key;
+  if (key === crewPlanKey) return crewPlanMemo;
+  let s = 7; for (const ch of key) s = (Math.imul(s, 31) + ch.charCodeAt(0)) | 0;
+  const r = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const desk = onDay_(key, HOLS.deskElves) ? 3 + (r() < 0.5 ? 1 : 0) : 0, clean = desk ? 0 : inRange_(key, HOLS.cleanup) ? 3 : 0;
+  const ins = [0, 1, 2, 3].map(() => (clean ? 9 : 8.8) + r() * (clean ? 0.3 : 0.7));
+  const outs = [0, 1, 2, 3].map(() => (clean ? 16.85 : 16.7) + r() * 0.4);
+  crewPlanKey = key;
+  return (crewPlanMemo = { desk, clean, ins, outs });
+}
+function crewMode_(e) {
+  const p = crewPlan_(), h = world.hour;
+  if (h < p.ins[e.k] || h >= p.outs[e.k]) return null;
+  return e.k < p.desk ? 'desk' : e.k < p.clean ? 'clean' : null;
+}
+const santaOn_ = () => params.get('santa') === '1' || (inRange_(zoneDay().key, HOLS.cleanup) && world.hour >= 9.1 && world.hour < 16.95);
+function miceOn_(k) {
+  if (params.has('mice')) return params.get('mice') !== '0';
+  const key = zoneDay().key;
+  return dn_(key) === dn_(HOLS.miceDay) || (dn_(key) === dn_(HOLS.miceFrom[0]) && world.hour >= HOLS.miceFrom[1]);
+}
+const crew = [0, 1, 2, 3].map(k => Object.assign(newTurkey_(), { k, carry: false, broom: false, seat: null }));
+const mice = [0, 1, 2, 3].map(k => Object.assign(newTurkey_(), { k, act: '', hd: k % 2 ? 'left' : 'right' }));
+const SANTA_LOOK = { hair: '#f2ebe0', skin: 0, shirt: '#d9302a', pants: '#d9302a', shoes: '#1a1214', style: 'short', beard: true, moustache: true, build: 'big', hat: '#d9302a', beanie: false, santa: true };
+const santa = { role: 'santa', talk: 1, present: false, hidden: false, seated: false, headset: false, bag: false,
+  px: 0, py: 0, tx: -1, ty: -1, dir: 'right', walkT: 0, pose: 'stand', bubble: null, headX: 0, headTop: 0, v: {}, frames: null, look: SANTA_LOOK };
+// where they go
+const HOL_FLOOR = FLOOR.filter(([x]) => x >= 7);
+const KITCHEN_CELLS = HOL_FLOOR.filter(([x, y]) => x >= 26 && x <= 34 && y >= 22);
+const WALL_CELLS = HOL_FLOOR.filter(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !FLOOR_SET_.has(idx(x + dx, y + dy)) && !isSeat[idx(x + dx, y + dy)]));
+const faceTo_ = (x, y, tx, ty) => Math.abs(tx - x) > Math.abs(ty - y) ? (tx > x ? 'right' : 'left') : ty > y ? 'down' : 'up';
+const TREE_MID = [(TREE_CORNER.x0 + TREE_CORNER.x1) / 2, (TREE_CORNER.y0 + TREE_CORNER.y1) / 2];
+const TREE_JOBS = HOL_FLOOR.filter(([x, y]) => Math.abs(x - TREE_MID[0]) + Math.abs(y - TREE_MID[1]) <= 3.5).map(([x, y]) => [x, y, faceTo_(x, y, TREE_MID[0], TREE_MID[1])]);
+const TINSEL_JOBS = [];
+for (const t of TABLES) if (t.tinsel != null) {
+  const add = (x, y, face) => { if (FLOOR_SET_.has(idx(x, y))) TINSEL_JOBS.push([x, y, face]); };
+  for (let x = t.x0; x <= t.x1; x++) { add(x, t.y0 - 1, 'down'); add(x, t.y1 + 1, 'up'); }
+  for (let y = t.y0; y <= t.y1; y++) { add(t.x0 - 1, y, 'right'); add(t.x1 + 1, y, 'left'); }
+}
+const ELF_DESKS = deskSeats.filter(s => [14, 18, 24, 28, 34, 38].includes(s.x));   // the island desks
+const bumped_ = s => !!s.occ || !!(s.owner && (s.owner.today || s.owner.present));   // its owner's in (or someone sat down)
+function elfSeat_(e) { const ok = ELF_DESKS.filter(s => (!s.elf || s.elf === e) && !bumped_(s)); return ok.length ? pick(ok) : null; }
+function elfSit_(e, s) { s.elf = e; Object.assign(e, { present: true, seat: s, px: s.x * C8, py: s.y * C8, tx: s.x, ty: s.y, dir: s.face, pose: 'sit' }); }
+function elfStand_(e) { if (e.seat) { if (e.seat.elf === e) e.seat.elf = null; e.seat = null; } if (e.pose === 'sit') e.pose = 'stand'; }
+// ---- the wrapping paper on the floor: [x, y, kind, colours, cell x, cell y]; the first ones stay longest. Lots round the
+// tree, the rest all over the office. From a fixed hash, so every screen has the same mess.
+const SCRAP_COLS = [['#d9302a', '#f2c43c'], ['#2f8a46', '#f2ebe0'], ['#3b6fd6', '#f2ebe0'], ['#f2c43c', '#d9302a'], ['#8b5cf6', '#f2c43c'], ['#f2ebe0', '#d9302a']];
+const SCRAPS = (() => {
+  const near = HOL_FLOOR.filter(([x, y]) => Math.abs(x - TREE_MID[0]) + Math.abs(y - TREE_MID[1]) <= 7), out = [];
+  for (let k = 0; k < 170; k++) {
+    const list = k % 5 < 2 && near.length ? near : HOL_FLOOR, [cx, cy] = list[Math.floor(hash(k, 101) * list.length)];
+    out.push([cx * C8 + 1 + Math.floor(hash(k, 102) * 4), cy * C8 + 2 + Math.floor(hash(k, 103) * 4), Math.floor(hash(k, 104) * 6), SCRAP_COLS[Math.floor(hash(k, 105) * SCRAP_COLS.length)], cx, cy]);
+  }
+  return out;
+})();
+function drawScrap_([x, y, kind, [c, rb]]) {
+  if (kind === 0) { R(x, y, 3, 2, c); P(x + 1, y - 1, c); P(x, y, mixC(c, '#ffffff', 0.35)); P(x + 2, y + 1, shade(c, 0.7)); P(x + 1, y, rb); }   // a crumpled ball of paper
+  else if (kind === 1) { R(x, y, 4, 2, c); P(x + 4, y + 1, c); P(x - 1, y, c); P(x + 1, y, rb); P(x + 3, y + 1, rb); }   // a torn sheet
+  else if (kind === 2) { P(x, y, rb); P(x + 1, y + 1, rb); P(x + 2, y, rb); P(x + 3, y + 1, rb); P(x + 4, y, shade(rb, 0.8)); }   // a curl of ribbon
+  else if (kind === 3) { R(x, y, 3, 2, '#f7f2ea'); P(x + 3, y, '#e8e2f0'); P(x + 1, y + 1, '#e8e2f0'); }   // tissue paper
+  else if (kind === 4) { R(x - 1, y, 6, 3, '#c8965a'); R(x - 1, y, 6, 1, '#e0b47a'); P(x + 2, y + 1, '#e8d8a8'); }   // a flattened box
+  else { P(x, y, rb); P(x + 2, y, rb); P(x + 1, y + 1, shade(rb, 0.8)); P(x, y + 2, rb); P(x + 2, y + 2, rb); }   // a bow
+}
+let messCap = null, messN = -1;
+function drawMess_() {   // on the floor, under everyone; captured once per amount (it shrinks every few minutes during the cleanup)
+  const n = Math.round(SCRAPS.length * messLevel_()), x0 = 6 * C8, w = (GX - 6) * C8, h = GY * C8;
+  if (n !== messN) { messN = n; messCap = n ? capture_(x0, 0, w, h, () => { for (let k = 0; k < n; k++) drawScrap_(SCRAPS[k]); }) : null; }
+  if (messCap) blitCap_(messCap, x0, 0, w, h);
+}
+// ---- the elves (desk and cleanup): the delivery elf's sprites in three outfits, plus sitting at a desk, typing
+const CREW_PALS = [ELF_PAL, Object.assign({}, ELF_PAL, { G: '#d9302a', g: '#a8221e', T: '#d9302a', t: '#a8221e', L: '#2f8a46', H: '#2f8a46' }),
+  Object.assign({}, ELF_PAL, { G: '#3b6fd6', g: '#2a4fa0', T: '#3b6fd6', t: '#2a4fa0' })];
+const ELF_SIT_A = ELF_R_A.slice(0, 12).concat(['...LlLlL.', '.......l.', '.......HH']);
+const ELF_SIT_B = ELF_SIT_A.map((r, j) => j === 10 ? '..KKKYKKS' : j === 11 ? '..tTTTT..' : r);
+const CREW_FRAMES = [];
+function crewFrames_(k) {
+  const i = k % CREW_PALS.length;
+  if (CREW_FRAMES[i]) return CREW_FRAMES[i];
+  const p = CREW_PALS[i], F = {};
+  F.rightA = bakeRows(ELF_R_A, p); F.rightB = bakeRows(ELF_R_B, p); F.leftA = bakeRows(ELF_R_A, p, true); F.leftB = bakeRows(ELF_R_B, p, true);
+  F.downA = bakeRows(ELF_D_A, p); F.downB = bakeRows(ELF_D_B, p); F.upA = bakeRows(ELF_U_A, p); F.upB = bakeRows(ELF_U_B, p);
+  F.sitRightA = bakeRows(ELF_SIT_A, p); F.sitRightB = bakeRows(ELF_SIT_B, p); F.sitLeftA = bakeRows(ELF_SIT_A, p, true); F.sitLeftB = bakeRows(ELF_SIT_B, p, true);
+  return (CREW_FRAMES[i] = F);
+}
+function* crewLife(e) {
+  for (;;) {
+    const mode = crewMode_(e);
+    if (!mode) { yield 5; continue; }
+    crewFrames_(e.k);
+    const SPD = 34;
+    if (TIME < 5 || e.resume) {   // the page opened mid-shift (or took over from another screen): already at it
+      e.resume = false;
+      if (mode === 'desk') { const s = elfSeat_(e); if (!s) { yield 30; continue; } elfSit_(e, s); }
+      else { const [x, y] = pick(HOL_FLOOR); Object.assign(e, { present: true, px: x * C8, py: y * C8, tx: x, ty: y, pose: 'stand', dir: 'down', broom: true }); }
+    } else yield* crewIn_(e, SPD);
+    if (mode === 'desk') yield* deskShift_(e, SPD); else yield* cleanShift_(e, SPD);
+    yield* crewOut_(e, SPD);
+  }
+}
+const crewRow_ = e => e.k % 2 ? 25 : 26;
+function* crewIn_(e, spd) {
+  const row = crewRow_(e);
+  Object.assign(e, { present: true, carry: false, px: hallX(), py: row * C8, tx: -1, ty: -1, pose: 'walk', dir: 'right' });
+  yield* walkStraight(e, 0, row * C8, spd);
+  e.tx = 0; e.ty = row;
+}
+function* crewOut_(e, spd) {
+  elfStand_(e);
+  if (e.present && e.tx >= 0) {
+    const row = crewRow_(e);
+    yield* walkTo(e, 0, row, spd);
+    yield* walkStraight(e, hallX(), row * C8, spd);
+  }
+  Object.assign(e, { present: false, tx: -1, ty: -1, carry: false, broom: false });
+}
+function* deskShift_(e, spd) {
+  let nextBreak = TIME + rnd(600, 2400);
+  while (crewMode_(e) === 'desk') {
+    if (!e.seat || bumped_(e.seat)) {   // find a desk (again, if its owner just came in)
+      elfStand_(e);
+      const s = elfSeat_(e);
+      if (!s) { yield 20; continue; }
+      s.elf = e;   // spoken for
+      if (!(yield* walkTo(e, s.x, s.y, spd))) { s.elf = null; yield 5; continue; }
+      elfSit_(e, s);
+      if (chance(0.3)) say_(e, pick(DESK_ELF_LINES), 3, true);
+    }
+    if (TIME >= nextBreak) {   // a trip to the kitchen, then back to the same desk if it's still free
+      const s = e.seat, sp = pick([...SPOTS.coffee.spots, ...SPOTS.water.spots, ...SPOTS.fridge.spots]);
+      elfStand_(e);
+      if (s) s.elf = e;
+      if (yield* walkTo(e, sp.x, sp.y, spd)) { e.dir = sp.face; e.pose = 'stand'; if (chance(0.5)) say_(e, pick(DESK_ELF_LINES), 3, true); yield rnd(8, 20); }
+      nextBreak = TIME + rnd(1200, 2700);
+      if (s && s.elf === e && !bumped_(s) && (yield* walkTo(e, s.x, s.y, spd))) elfSit_(e, s);
+      else if (s && s.elf === e) s.elf = null;
+      continue;
+    }
+    if (chance(0.02)) say_(e, pick(DESK_ELF_LINES), 3, true);
+    yield rnd(3, 6);
+  }
+}
+// what needs doing at this point of the cleanup: [x, y, face, pose]
+function cleanJob_(st) {
+  const n = Math.round(SCRAPS.length * messLevel_());
+  if (n && chance(0.8)) { const s = SCRAPS[Math.floor(rand() * n)]; return [s[4], s[5], pick(['left', 'right', 'down']), 'sweep']; }
+  if (st >= 3 && st < 4.5 && TINSEL_JOBS.length && chance(0.7)) { const j = pick(TINSEL_JOBS); return [j[0], j[1], j[2], 'reach']; }
+  if (st >= 4.5 && st < 8.3 && TREE_JOBS.length && chance(0.7)) { const j = pick(TREE_JOBS); return [j[0], j[1], j[2], 'reach']; }
+  const [x, y] = pick(st >= 8.3 && TREE_JOBS.length && chance(0.5) ? TREE_JOBS : HOL_FLOOR);   // the last of the pine needles
+  return [x, y, pick(['left', 'right', 'down']), 'sweep'];
+}
+function* cleanShift_(e, spd) {
+  e.broom = true;
+  while (crewMode_(e) === 'clean') {
+    const st = xmasStage_(), j = cleanJob_(st);
+    if (!(yield* walkTo(e, j[0], j[1], spd))) { yield 2; continue; }
+    e.dir = j[2]; e.pose = j[3];
+    if (chance(0.12)) say_(e, pick(CREW_LINES), 3, true);
+    yield rnd(6, 16);
+    e.pose = 'stand';
+    if ((messLevel_() > 0 || (st >= 4.5 && st < 8.3)) && chance(0.25)) yield* cartOut_(e, spd);
+  }
+}
+function* cartOut_(e, spd) {   // a box of paper (or of baubles) out to the hallway, and back
+  const row = crewRow_(e);
+  e.carry = true;
+  yield* walkTo(e, 0, row, spd);
+  yield* walkStraight(e, hallX(), row * C8, spd);
+  Object.assign(e, { present: false, carry: false, tx: -1, ty: -1 });
+  yield rnd(20, 50);
+  if (crewMode_(e) !== 'clean') return;
+  yield* crewIn_(e, spd);
+}
+function* santaLife() {
+  const row = 25, SPD = 24;
+  for (;;) {
+    while (!santaOn_()) yield 5;
+    santa.frames = santa.frames || framesFor_(SANTA_LOOK);
+    if (TIME < 5 || santa.resume) {
+      santa.resume = false;
+      const [x, y] = pick(TREE_JOBS.length ? TREE_JOBS : HOL_FLOOR);
+      Object.assign(santa, { present: true, px: x * C8, py: y * C8, tx: x, ty: y, pose: 'stand', dir: 'down' });
+    } else {
+      Object.assign(santa, { present: true, px: hallX(), py: row * C8, tx: -1, ty: -1, pose: 'walk' });
+      yield* walkStraight(santa, 0, row * C8, SPD);
+      santa.tx = 0; santa.ty = row;
+      say_(santa, 'Ho ho ho!', 3, true);
+    }
+    let stops = 0, trip = irnd(5, 9);
+    while (santaOn_()) {
+      const j = cleanJob_(xmasStage_());
+      if (yield* walkTo(santa, j[0], j[1], SPD)) {
+        santa.dir = j[2]; santa.pose = 'stand';
+        if (chance(0.3)) say_(santa, pick(SANTA_LINES), 3.5, true);
+        yield rnd(8, 20);
+      } else yield 2;
+      if (++stops >= trip && santaOn_()) {   // the sack's full: out to the sleigh with it, and back
+        yield* walkTo(santa, 0, row, SPD);
+        yield* walkStraight(santa, hallX(), row * C8, SPD);
+        Object.assign(santa, { present: false, tx: -1, ty: -1 });
+        yield rnd(60, 150);
+        if (!santaOn_()) break;
+        Object.assign(santa, { present: true, px: hallX(), py: row * C8, pose: 'walk' });
+        yield* walkStraight(santa, 0, row * C8, SPD);
+        santa.tx = 0; santa.ty = row;
+        stops = 0; trip = irnd(5, 9);
+      }
+    }
+    if (santa.present && santa.tx >= 0) {
+      say_(santa, 'Merry Christmas to all!', 3.5, true);
+      yield* walkTo(santa, 0, row, SPD);
+      yield* walkStraight(santa, hallX(), row * C8, SPD);
+    }
+    Object.assign(santa, { present: false, tx: -1, ty: -1 });
+  }
+}
+function* mouseLife(m) {
+  for (;;) {
+    while (!miceOn_(m.k)) { if (m.present) Object.assign(m, { present: false, tx: -1, ty: -1 }); yield 5; }
+    const [x, y] = pick(WALL_CELLS);   // out of a hole in the wall
+    Object.assign(m, { present: true, px: x * C8, py: y * C8, tx: x, ty: y, pose: 'stand', dir: pick(['left', 'right']), act: 'sniff' });
+    m.resume = false;
+    yield rnd(0, 4);
+    while (miceOn_(m.k)) {
+      const r = rand();
+      let dest;
+      if (r < 0.3) dest = pick(KITCHEN_CELLS);
+      else if (r < 0.75) dest = pick(WALL_CELLS);
+      else { const near = HOL_FLOOR.filter(([a, b]) => Math.abs(a - m.tx) + Math.abs(b - m.ty) <= 4); dest = pick(near.length ? near : WALL_CELLS); }
+      m.act = '';
+      if (yield* walkTo(m, dest[0], dest[1], rnd(45, 65))) {
+        m.pose = 'stand'; m.act = r < 0.3 ? 'nibble' : 'sniff';
+        if (chance(0.07)) say_(m, pick(MOUSE_LINES), 3.5, true);
+        yield r < 0.3 ? rnd(6, 16) : rnd(1.5, 7);
+      } else yield 1;
+    }
+  }
+}
+// ---- drawing
+function drawCarton_(x, yb, w, h) {   // a cardboard box, taped
+  box(x, yb - h, w, h, '#c8965a'); R(x, yb - h, w, 1, '#e0b47a'); R(x + (w >> 1), yb - h, 1, h, '#efe2b8'); R(x, yb - 1, w, 1, '#a07444');
+}
+function lineP_(x0, y0, x1, y1, c) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1; for (let i = 0; i <= n; i++) P(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), c); }
+function drawBroom_(sx, sy, dir, sweeping) {   // sy: where the elf's sprite top would be standing (the bristles stay on the floor)
+  const o = sweeping ? Math.round(Math.sin(TIME * 8) * 2) : 0;
+  const hx = dir === 'left' ? sx + 1 : sx + 7, bx = (dir === 'left' ? sx - 3 : dir === 'right' ? sx + 10 : sx + 8) + o;
+  lineP_(hx, sy + 6, bx, sy + 12, '#8a5a33');
+  R(bx - 1, sy + 13, 4, 2, '#d8b060'); P(bx - 1, sy + 14, '#b08a40'); P(bx + 2, sy + 14, '#b08a40');
+}
+function drawCrewElf(e) {
+  const F = crewFrames_(e.k), X = snap(e.px), Y = snap(e.py);
+  if (e.pose === 'sit' && e.seat) {   // at a desk: typing in bursts
+    const s = e.seat, typing = (TIME * 0.5 + e.k * 0.37) % 1 < 0.7, f = typing && ((TIME * 8 + e.k) | 0) % 2 ? 'B' : 'A';
+    const sx = X + (s.back || 0) + (s.face === 'left' ? -1 : 2), sy = Y + 8 - 15 - 1 + (s.dy || 0);   // on the chair, up to the desk
+    blit(F[(s.face === 'left' ? 'sitLeft' : 'sitRight') + f], sx, sy);
+    e.headX = sx + 4; e.headTop = sy; e.box = [sx - 1, sy, 11, 15];
+    return;
+  }
+  const walking = e.pose === 'walk', f = walking && Math.floor(e.walkT * 6) % 2 ? 'B' : 'A';
+  const lift = walking ? Math.round(Math.abs(Math.sin(e.walkT * 9)) * 2.5) : e.pose === 'reach' && (TIME * 2.5 + e.k * 0.3) % 1 < 0.35 ? 3 : 0;   // reaching: little hops
+  if (!CLASSIC) groundShadow_(X + 4, Y + 8, lift > 2 ? 3 : 4);
+  const sx = X, sy = Y + 8 - 15 - lift, broom = e.broom && !e.carry, gx = e.dir === 'right' ? sx + 5 : e.dir === 'left' ? sx - 5 : sx;
+  if (broom && e.dir === 'up') drawBroom_(sx, sy + lift, e.dir, e.pose === 'sweep');
+  if (e.carry && e.dir === 'up') drawCarton_(gx, sy + 14, 9, 7);
+  blit(F[e.dir + f], sx, sy);
+  if (e.carry && e.dir !== 'up') drawCarton_(gx, sy + 16, 9, 7);
+  if (broom && e.dir !== 'up') drawBroom_(sx, sy + lift, e.dir, e.pose === 'sweep');
+  e.headX = sx + 4; e.headTop = sy; e.box = e.carry ? [sx - 5, sy, 19, 16] : [sx - 1, sy, 11, 15];
+}
+// a little grey mouse (11 x 5, side view only: going up or down it keeps its last side). E ear, e eye, N nose, T tail, f feet
+const MOUSE_A = ['.......EE..', '....BBBBBe.', 'TT.BBBBBBBN', '..TbBBBBb..', '....f..f...'];
+const MOUSE_B = MOUSE_A.slice(0, 4).concat(['...f....f..']);
+const MOUSE_PAL = { B: '#8e8a94', b: '#6a6670', E: '#d8a0a8', e: '#1a1214', N: '#f08a9a', T: '#c8a0a0', f: '#d8a0a8' };
+let MOUSE_FRAMES = null;
+function drawMouse(m) {
+  const F = MOUSE_FRAMES || (MOUSE_FRAMES = { rightA: bakeRows(MOUSE_A, MOUSE_PAL), rightB: bakeRows(MOUSE_B, MOUSE_PAL), leftA: bakeRows(MOUSE_A, MOUSE_PAL, true), leftB: bakeRows(MOUSE_B, MOUSE_PAL, true) });
+  if (m.dir === 'left' || m.dir === 'right') m.hd = m.dir;
+  const X = snap(m.px), Y = snap(m.py), right = m.hd !== 'left', still = m.pose !== 'walk';
+  const f = !still && Math.floor(m.walkT * 14) % 2 ? 'B' : 'A', bob = still && m.act === 'nibble' && (TIME * 5 + m.k * 0.3) % 1 < 0.5 ? 1 : 0;
+  const sx = X - 1, sy = Y + 3 + bob;
+  if (!CLASSIC) groundShadow_(X + 4, Y + 8, 3);
+  blit(F[(right ? 'right' : 'left') + f], sx, sy);
+  const nx = right ? sx + 10 : sx;
+  if (still && m.act === 'sniff' && (TIME * 7 + m.k * 0.3) % 1 < 0.5) P(nx, sy + 1, '#ffb0c0');   // the nose twitches
+  if (still && m.act === 'nibble') P(right ? sx + 11 : sx - 1, sy + 4 - bob, '#e8c890');   // a crumb
+  m.headX = right ? sx + 8 : sx + 2; m.headTop = sy; m.box = [sx - 2, sy - 2, 15, 9];
+}
+// Santa: a person (big, white beard, Santa hat, red suit) with a sack on his back
+const SACK_ROWS = ['..kk..', '.SSSS.', 'SSSSSS', 'SSsSSS', 'SSSSSs', '.SSSs.'];
+const SACK_PAL = { S: '#b07a40', s: '#8a5a2a', k: '#d9302a' };
+let SACK_SPR = null;
+function drawSanta(s) {
+  if (!SACK_SPR) SACK_SPR = bakeRows(SACK_ROWS, SACK_PAL);
+  const X = snap(s.px), Y = snap(s.py), up = s.dir === 'up';
+  const at = s.dir === 'right' ? [X - 5, Y - 6] : s.dir === 'left' ? [X + 7, Y - 6] : up ? [X + 1, Y - 5] : [X + 7, Y - 9];
+  if (!up) blit(SACK_SPR, at[0], at[1]);   // behind him
+  drawPerson(s);
+  if (up) blit(SACK_SPR, at[0], at[1]);    // on his back
+}
+
 // ---------------------------------------------------------------- food delivery (11:00-14:00, now and then)
 // A courier comes in from the hallway with a bag, hovers around the entrance / closet calling out the drop-off,
 // and someone nearby walks over to take it. ?delivery=1 sends one right away.
@@ -2284,7 +2627,7 @@ const janitor = { role: 'janitor', talk: 1, present: false, hidden: false, seate
   px: 0, py: 0, tx: -1, ty: -1, dir: 'right', walkT: 0, pose: 'stand', bubble: null, headX: 0, headTop: 0, v: {}, frames: null };
 const janitorTime_ = () => {   // after dark (an hour past sunset) until 5 am, while nobody from the team is in (people walking in from gm-user.html don't count)
   const h = world.hour, [, ss] = sunTimes();
-  return (h >= ss + 1 || h < 5) && !workers.some(w => w.present && !w.ctl && !w.visitor);
+  return (h >= ss + 1 || h < 5) && !workers.some(w => w.present && !w.ctl && !w.visitor) && !inRange_(zoneDay().key, HOLS.noJanitor);   // off over the holidays
 };
 const OFFICE_FLOOR = FLOOR.filter(([x]) => x >= 7);
 function placeJanitor_() {   // already at work when the page opens at night
@@ -2508,6 +2851,26 @@ function addDecor_() {   // into the sorted scene (buildDrawables)
 // A decorated tree with a gold star, baubles, twinkling coloured lights and presents, right of the office TV at the
 // top of the kitchen (TREE_CORNER). The lights glow after dark. ?xmas=1 previews it any day, ?xmas=0 turns it off.
 const CHRISTMAS = XMAS_UP;
+// The cleanup (HOLS.cleanup, 2026-12-19): how far along it is, 0 until Dec 26 9 am, then +1 for each day's work (9-5),
+// 9 once Jan 3's done. The wrapping paper goes first (gone by the end of Dec 28), then the tinsel (Dec 29), the post
+// decorations (Dec 30), the tree's lights (Dec 31), its baubles (Jan 1), the star (Jan 2) and the tree (Jan 3 morning).
+let stageAt = -1, stageMemo = 0;
+function xmasStage_() {
+  if (stageAt === TIME) return stageMemo;
+  stageAt = TIME;
+  const k = dn_(zoneDay().key) - dn_(HOLS.cleanup[0]);
+  return (stageMemo = k < 0 ? 0 : k >= 9 ? 9 : k + clamp((world.hour - 9) / 8, 0, 1));
+}
+// Wrapping paper and packaging all over the floor: everything opened on Christmas Day (1), swept up Dec 26-28.
+function messLevel_() {
+  if (params.has('mess')) return clamp(parseFloat(params.get('mess')) || 0, 0, 1);
+  const k = zoneDay().key;
+  if (!CHRISTMAS || dn_(k) < dn_(HOLS.miceDay) || dn_(k) > dn_(HOLS.closed[1])) return 0;
+  return clamp(1 - xmasStage_() / 3, 0, 1);
+}
+const giftsOpen_ = () => params.has('mess') || (dn_(zoneDay().key) >= dn_(HOLS.miceDay) && dn_(zoneDay().key) <= dn_(HOLS.closed[1]));
+const tinselOn_ = () => CHRISTMAS && xmasStage_() < 3.5;
+const postDecorOn_ = () => CHRISTMAS && xmasStage_() < 4.5;
 const TREE_PAL = { Y: '#f2c43c', y: '#fff0a0', G: '#2f8a46', g: '#1e6534', D: '#174d28', W: '#6b4226', P: '#c22a2a', p: '#8e1c1c',
   R: '#d9302a', B: '#3b6fd6', S: '#e8e2f0', K: '#3b6fd6', k: '#2a4fa0', Q: '#d9453b', q: '#a8302a', T: '#f2ebe0' };
 const TREE_ROWS = (() => {   // 16 x 31, drawn from tiers: star, three layers of branches, trunk, pot
@@ -2553,20 +2916,44 @@ function drawGift_([x, yb, w, h, [c, rb]]) {
   R(cx, top, 1, h, rb); if (h > 2) R(x, top + (h >> 1), w, 1, rb);   // ribbon
   P(cx - 1, top - 1, rb); P(cx + 1, top - 1, rb);   // bow
 }
-let TREE_SPR = null, GIFT_CAP = null;
+// From Christmas Day the presents are open: empty boxes, tissue spilling out, lids off (carted away with the paper).
+function drawOpenGift_([x, yb, w, h, [c, rb]], k) {
+  const top = yb - h + 1;
+  box(x, top, w, h - 1, c); R(x + 1, top, w - 2, 1, shade(c, 0.45)); if (h > 3) R(x, yb - 1, w, 1, shade(c, 0.78));
+  R(x + (w >> 1), top + 1, 1, h - 2, rb);   // the ribbon, cut
+  P(x + 1 + (k % Math.max(1, w - 2)), top - 1, '#f7f2ea'); if (w > 4) P(x + 2 + (k % 2), top - 1, '#e8e2f0');   // tissue paper poking out
+}
+// the tree as it comes down: baubles and star off in turn (cached per state)
+const TREE_SPRS = {};
+function treeSpr_(baubles, star) {
+  const key = (baubles ? 'b' : '') + (star ? 's' : '');
+  if (!TREE_SPRS[key]) TREE_SPRS[key] = bakeRows(TREE_ROWS.map((row, j) => {
+    if (!star && j <= 2) row = row.replace(/[Yy]/g, '.');
+    if (!baubles && j >= 3 && j <= 24) row = row.replace(/[RBS]/g, 'G');
+    return row;
+  }), TREE_PAL);
+  return TREE_SPRS[key];
+}
+let GIFT_CAP = null, giftCapKey = '';
 function drawXmasTree_() {
-  if (!TREE_SPR) TREE_SPR = bakeRows(TREE_ROWS, TREE_PAL);
+  const st = xmasStage_();
   const x = TREE_CORNER.x0 * C8, y = (TREE_CORNER.y1 + 1) * C8 - 31;   // 16 wide over the two cells, standing on the corner's bottom edge
-  if (!CLASSIC) groundShadow_(x + 8, y + 30, 9);
-  blit(TREE_SPR, x, y);
-  const t = TIME * 1.3 | 0;
-  TREE_LIGHTS.forEach(([i, j], k) => { if ((t + k * 3) % 5 !== 0) P(x + i, y + j, TREE_LIGHT_COLS[(k + (t >> 2)) % TREE_LIGHT_COLS.length]); });
-  if ((TIME * 0.8 | 0) % 2) P(x + 7, y, '#ffffff');   // the star glints
-  if (GIFTS.length) {   // the presents don't change all day: drawn once, then reused (they were ~130 fills a frame)
-    if (!GIFT_CAP) GIFT_CAP = capture_(207, 156, 36, 28, () => GIFTS.forEach(drawGift_));
-    blitCap_(GIFT_CAP, 207, 156, 36, 28);
+  if (st < 8.3) {   // Jan 3: carried out mid-morning
+    if (!CLASSIC) groundShadow_(x + 8, y + 30, 9);
+    blit(treeSpr_(st < 6.5, st < 7.5), x, y);
+    if (st < 5.5) {   // the lights come off on Dec 31
+      const t = TIME * 1.3 | 0;
+      TREE_LIGHTS.forEach(([i, j], k) => { if ((t + k * 3) % 5 !== 0) P(x + i, y + j, TREE_LIGHT_COLS[(k + (t >> 2)) % TREE_LIGHT_COLS.length]); });
+      lights.push({ x: x + 8, y: y + 14, r: 22, a: 0.5, c: '#ffd890' });   // a warm glow after dark
+    }
+    if (st < 7.5 && (TIME * 0.8 | 0) % 2) P(x + 7, y, '#ffffff');   // the star glints
   }
-  lights.push({ x: x + 8, y: y + 14, r: 22, a: 0.5, c: '#ffd890' });   // a warm glow after dark
+  // the presents don't change for hours: drawn once, then reused (they were ~130 fills a frame)
+  const open = giftsOpen_(), n = open ? Math.round(GIFTS.length * messLevel_()) : GIFTS.length, key = (open ? 'o' : 'w') + n;
+  if (n) {
+    if (!GIFT_CAP || key !== giftCapKey) { giftCapKey = key; GIFT_CAP = capture_(207, 155, 36, 29, () => GIFTS.slice(0, n).forEach(open ? drawOpenGift_ : drawGift_)); }
+    blitCap_(GIFT_CAP, 207, 155, 36, 29);
+  }
 }
 // the snack pile: an orange bowl heaped with wrapped candy on the island, full in the morning and running low by
 // evening (worked out from the hour, so every screen agrees); people pop over for some all day
@@ -2997,7 +3384,12 @@ function drawTableRow(t, r) {   // one row of the table's cached sprite (rows so
   if (!t.cap) t.cap = capture_(x, t.y0 * C8 - 1, w, (t.y1 - t.y0 + 1) * C8 + 15, () => { for (let k = t.y0; k <= t.y1; k++) drawTableRowRaw_(t, k); });
   const y0 = r === t.y0 ? r * C8 - 1 : r * C8, y1 = r === t.y1 ? (r + 1) * C8 + 14 : (r + 1) * C8;
   blitCap_(t.cap, x, y0, w, y1 - y0);
-  if (t.tinsel != null && CHRISTMAS) drawTinselLights_(t, r);
+  if (t.tinsel != null && CHRISTMAS) {
+    const on = tinselOn_();
+    if (t.capTinsel == null) t.capTinsel = on;   // baked just now, as it is
+    else if (t.capTinsel !== on) { t.capTinsel = on; t.cap = null; }   // taken down (Dec 29): bake the table again without it
+    if (on) drawTinselLights_(t, r);
+  }
 }
 // ---------------------------------------------------------------- Christmas tinsel on the desk banks (with the tree)
 // One line of red and green tinsel, twisted like a rope, down the length of each desk bank (the three islands, the two
@@ -3103,7 +3495,7 @@ function drawTableRowRaw_(t, r) {
     for (let py = Math.max(y, Math.floor(cy - r)); py < Math.min(y + 8, Math.ceil(cy + r)); py++)
       for (let px = Math.floor(cx - r); px < Math.ceil(cx + r); px++) { const c = centerpiecePx_(t.inlay, px, py); if (c) P(px, py, c); }
   }
-  if (t.tinsel != null && CHRISTMAS) drawTinselRow_(t, y);
+  if (t.tinsel != null && tinselOn_()) drawTinselRow_(t, y);
   if (t.clutter && !CLASSIC) {   // exec L-desk arm: a paper stack and a pen cup
     R(x + 3, y + 2, 7, 5, OUT); R(x + 4, y + 3, 5, 3, '#ffffff'); R(x + 5, y + 4, 3, 1, '#c8ccd2'); R(x + 4, y + 5, 5, 1, '#e2e4ea');
     R(x + 13, y + 2, 4, 5, OUT); R(x + 14, y + 3, 2, 3, '#3a3f55'); P(x + 14, y + 2, '#d9453b'); P(x + 15, y + 1, '#3b6fd6');
@@ -3335,6 +3727,9 @@ function drawSecretArt_() {
   for (const o of [courier, waterGuy, janitor]) if (o.present && hit(o)) front.push([o, drawPerson]);
   for (const t of turkeys) if (hit(t)) front.push([t, drawTurkey]);
   if (hit(reindeer)) front.push([reindeer, drawReindeer]);
+  if (hit(santa)) front.push([santa, drawSanta]);
+  for (const e of crew) if (hit(e)) front.push([e, drawCrewElf]);
+  for (const m of mice) if (hit(m)) front.push([m, drawMouse]);
   if (!front.length) return;
   front.sort((a, b) => a[0].py - b[0].py);
   if (!artFix) artFix = canvas(1, 1);
@@ -3351,7 +3746,7 @@ function drawSecretArt_() {
 function drawPropRaw_(p) {
   const [k, gx, gy, w, h] = p, x = gx * C8, y = gy * C8, bottom = (gy + h) * C8;
   switch (k) {
-    case 'post': blit(SPR.post, x + 1, bottom - 22); if (CHRISTMAS) drawPostDecor_(x, bottom - 22); break;
+    case 'post': blit(SPR.post, x + 1, bottom - 22); if (postDecorOn_()) drawPostDecor_(x, bottom - 22); break;
     case 'coat': blit(SPR.coat, x, bottom - 18); break;
     case 'shelf': blit(SPR.shelf, x, bottom - 18); break;
     case 'cabinets': blit(SPR.cabinets, x, bottom - 34); break;
@@ -3951,6 +4346,7 @@ function render() {
   g.drawImage(hiL && wallFG2 || wallFG, -BGX, -BGY, bg.width, bg.height);
   if (!CLASSIC) drawWindowLight_();
   if (wet.length) drawWet_();
+  if (CHRISTMAS) drawMess_();   // the wrapping paper (Christmas Day, until the cleanup's swept it up)
   for (const d of ROOM_DOORS) { const busy = d.kind === 'wc' && SPOTS.wc.spots.some(s => s.door === d.x && s.using && s.using.hidden); P(d.x * C8 + 6, 21 * C8 + 4, busy ? '#d9453b' : '#22b573'); }
   const list = STATIC.slice();
   for (const w of workers) if (w.present) list.push({ key: w.py + C8 + 0.5, draw: () => w.isDog ? drawDog(w) : drawPerson(w) });
@@ -3967,6 +4363,9 @@ function render() {
   }
   if (bigGift.on || TIME - bigGift.burstAt < 1.3) list.push({ key: BIG_GIFT_YB + 0.3, draw: drawBigGiftSpot_ });
   if (elf.present) list.push({ key: elf.py + C8 + 0.45, draw: () => drawElf(elf) });
+  if (santa.present) list.push({ key: santa.py + C8 + 0.5, draw: () => drawSanta(santa) });
+  for (const e of crew) if (e.present) list.push({ key: e.py + C8 + (e.pose === 'sit' ? 0.5 : 0.45), draw: () => drawCrewElf(e) });
+  for (const m of mice) if (m.present) list.push({ key: m.py + C8 + 0.44, draw: () => drawMouse(m) });
   if (courier.present) list.push({ key: courier.py + C8 + 0.5, draw: () => drawPerson(courier) });
   if (waterGuy.present) list.push({ key: waterGuy.py + C8 + 0.5, draw: () => drawPerson(waterGuy) });
   list.sort((a, b) => a.key - b.key);
@@ -4387,8 +4786,8 @@ function setRole_(lead, peers) {
     if (TV_SCREEN) setTimeout(() => { if (syncMode === 'follow' && relay.ok) relaySend_({ t: 'tv' }); }, 1500);
   }
 }
-const idxOf_ = w => w === elf ? -8 : w === reindeer ? -7 : w === turkey ? -6 : turkeys.includes(w) ? -100 - turkeys.indexOf(w) : w === courier ? -1 : w === waterGuy ? -2 : w === janitor ? -5 : dogs.includes(w) ? -3 - dogs.indexOf(w) : workers.indexOf(w);
-const whoAt_ = i => i === -8 ? elf : i === -7 ? reindeer : i === -6 ? turkey : i <= -100 ? turkeys[-100 - i] : i === -1 ? courier : i === -2 ? waterGuy : i === -5 ? janitor : i <= -3 ? dogs[-3 - i] : workers[i];
+const idxOf_ = w => w === santa ? -9 : crew.includes(w) ? -200 - crew.indexOf(w) : mice.includes(w) ? -300 - mice.indexOf(w) : w === elf ? -8 : w === reindeer ? -7 : w === turkey ? -6 : turkeys.includes(w) ? -100 - turkeys.indexOf(w) : w === courier ? -1 : w === waterGuy ? -2 : w === janitor ? -5 : dogs.includes(w) ? -3 - dogs.indexOf(w) : workers.indexOf(w);
+const whoAt_ = i => i === -9 ? santa : i <= -300 ? mice[-300 - i] : i <= -200 ? crew[-200 - i] : i === -8 ? elf : i === -7 ? reindeer : i === -6 ? turkey : i <= -100 ? turkeys[-100 - i] : i === -1 ? courier : i === -2 ? waterGuy : i === -5 ? janitor : i <= -3 ? dogs[-3 - i] : workers[i];
 const ent_ = o => [o.present ? 1 : 0, o.hidden ? 1 : 0, Math.round(o.px * 2) / 2, Math.round(o.py * 2) / 2, o.dir, o.pose,
   o.seated && o.sitAt ? SEATS.indexOf(o.sitAt) : -1, o.headset ? 1 : 0, o.bag ? 1 : 0];
 function sendSnap_() {
@@ -4404,6 +4803,9 @@ function sendSnap_() {
     gf: [bigGift.on ? 1 : 0, bigGift.shake, TIME - bigGift.burstAt < 1.3 ? Math.round((TIME - bigGift.burstAt) * 10) / 10 : -1],
     tks: turkeys.length > 1 ? turkeys.map(t => t.present ? [Math.round(t.px * 2) / 2, Math.round(t.py * 2) / 2, t.dir, t.pose] : null) : null,
     k: janitor.present ? ent_(janitor).concat([janitor.phones ? 1 : 0, janitor.mopping ? 1 : 0]) : null,
+    sa: santa.present ? ent_(santa) : null,   // the holidays: Santa, the elves (desk / cleanup), the mice
+    cr: crew.map(e => e.present ? [Math.round(e.px * 2) / 2, Math.round(e.py * 2) / 2, e.dir, e.pose, (e.carry ? 1 : 0) + (e.broom ? 2 : 0), e.seat ? SEATS.indexOf(e.seat) : -1] : 0),
+    mi: mice.map(m => m.present ? [Math.round(m.px * 2) / 2, Math.round(m.py * 2) / 2, m.dir, m.pose, m.act === 'nibble' ? 2 : m.act === 'sniff' ? 1 : 0] : 0),
     s: speeches.map(x => [idxOf_(x.w), x.text, Math.round(x.t * 10) / 10, x.life, x.greet ? 1 : 0]),
   });
 }
@@ -4440,7 +4842,7 @@ let okTexts = null, okFeed = null;
 function okText_(t) {   // only lines this page could have said itself, so a forged snapshot can't put words on the TV
   if (!okTexts || okFeed !== feed) {
     okFeed = feed;
-    const all = [].concat(CLICK_LINES, [ANGRY_LINE, WOOF, CFO_LINE], GOBBLE, REINDEER_LINES, ELF_LINES, GREETINGS.morning, GREETINGS.bye, COURIER_LINES, WATER_LINES, JANITOR_SONGS, JANITOR_WHO, JANITOR_SHRUG);
+    const all = [].concat(CLICK_LINES, [ANGRY_LINE, WOOF, CFO_LINE], GOBBLE, REINDEER_LINES, ELF_LINES, DESK_ELF_LINES, CREW_LINES, SANTA_LINES, MOUSE_LINES, GREETINGS.morning, GREETINGS.bye, COURIER_LINES, WATER_LINES, JANITOR_SONGS, JANITOR_WHO, JANITOR_SHRUG);
     for (const k in ROLES) if (ROLES[k].lines) all.push(...ROLES[k].lines);
     for (const k in ACTIONS) for (const a of ACTIONS[k]) if (a.lines) all.push(...a.lines);
     if (feed) for (const e of feed.feed) if (Array.isArray(e.speech)) all.push(...e.speech);
@@ -4515,6 +4917,21 @@ function applySnap_(m) {
     bigGift.on = !!m.gf[0]; bigGift.shake = num_(m.gf[1], 0, 1);
     if (m.gf[2] >= 0 && TIME - bigGift.burstAt > 1.3) bigGift.burstAt = TIME - num_(m.gf[2], 0, 1.3);
   }
+  if (Array.isArray(m.sa)) { santa.frames = santa.frames || framesFor_(SANTA_LOOK); applyEnt_(santa, m.sa); } else santa.present = false;
+  crew.forEach((e, k) => {
+    const a = Array.isArray(m.cr) ? m.cr[k] : null;
+    if (!Array.isArray(a)) { e.present = false; e.seat = null; return; }
+    crewFrames_(k);
+    glideTo_(e, num_(a[0], -4000, GX * C8), num_(a[1], -64, GY * C8));
+    e.present = true; e.dir = FACES.includes(a[2]) ? a[2] : 'down'; e.pose = CREW_POSES.includes(a[3]) ? a[3] : 'stand';
+    e.carry = !!(a[4] & 1); e.broom = !!(a[4] & 2); e.seat = a[5] >= 0 && SEATS[a[5]] || null;
+  });
+  mice.forEach((mo, k) => {
+    const a = Array.isArray(m.mi) ? m.mi[k] : null;
+    if (!Array.isArray(a)) { mo.present = false; return; }
+    glideTo_(mo, num_(a[0], -4000, GX * C8), num_(a[1], -64, GY * C8));
+    mo.present = true; mo.dir = FACES.includes(a[2]) ? a[2] : 'right'; mo.pose = a[3] === 'walk' ? 'walk' : 'stand'; mo.act = ['', 'sniff', 'nibble'][a[4]] || '';
+  });
   if (Array.isArray(m.k)) {
     janitor.frames = janitor.frames || framesFor_(JANITOR_LOOK);
     applyEnt_(janitor, m.k); janitor.phones = !!m.k[9]; janitor.mopping = !!m.k[10];
@@ -4535,7 +4952,7 @@ function followStep_(dt) {   // glide everyone toward the latest snapshot
     }
     if (o.pose === 'walk') o.walkT += dt;
   };
-  workers.forEach(glide); dogs.forEach(glide); turkeys.forEach(glide); glide(reindeer); glide(elf); glide(courier); glide(waterGuy); glide(janitor);
+  workers.forEach(glide); dogs.forEach(glide); turkeys.forEach(glide); glide(reindeer); glide(elf); crew.forEach(glide); mice.forEach(glide); glide(santa); glide(courier); glide(waterGuy); glide(janitor);
 }
 function seededLook_(uid) {   // a visitor with no look of their own: the same random look on every screen
   const keep = seed; seed = 0; for (const ch of String(uid)) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) | 0;
@@ -4564,6 +4981,10 @@ function takeCharge_() {
   turkeys.forEach(t => { t.present = false; t.glide = null; });
   reindeer.present = false; reindeer.glide = null;
   elf.present = false; elf.glide = null; elf.carry = false; bigGift.on = false; bigGift.shake = 0; blocked[idx(BIG_GIFT_CELL[0], BIG_GIFT_CELL[1])] = 0;
+  crew.forEach(e => { e.resume = e.present; Object.assign(e, { present: false, glide: null, seat: null, carry: false }); });
+  ELF_DESKS.forEach(x => { x.elf = null; });
+  mice.forEach(mo => { mo.present = false; mo.glide = null; });
+  santa.resume = santa.present; santa.present = false; santa.glide = null;
   for (const e of BEASTS_()) e.ctl = null;
   for (const k in extraCos) extraCos[k].w = null;
   courier.present = false; courier.glide = null;
@@ -4571,6 +4992,7 @@ function takeCharge_() {
   janitor.glide = null; janitor.asking = false; if (janitor.px < 0) janitor.present = false;   // in the doorway: he's gone
   extraCos.dog0.restart(() => dogLife(dogs[0], dogs[1])); extraCos.dog1.restart(() => dogLife(dogs[1], dogs[0]));
   extraCos.courier.restart(courierLife); extraCos.turkey.restart(turkeyLife); turkeys.forEach((t, k) => { if (k) extraCos['turkey' + k].restart(() => flockLife(t, k)); }); extraCos.water.restart(waterLife); extraCos.janitor.restart(janitorLife); extraCos.reindeer.restart(reindeerLife); extraCos.elf.restart(elfLife);
+  crew.forEach((e, k) => extraCos['crew' + k].restart(() => crewLife(e))); mice.forEach((mo, k) => extraCos['mouse' + k].restart(() => mouseLife(mo))); extraCos.santa.restart(santaLife);
 }
 // Today's real headcount arrived: right after the page opens, just swap who's at their desk (nobody walks in or
 // out because the page started with the weekday guess); later on, people come and go on foot as usual.
@@ -4618,6 +5040,9 @@ if (carried) {
 if (janitorTime_()) { placeJanitor_(); if (!carried) janitorWhoAt = 2.5; }   // opened at night: he's mid-shift, and hears you come in
 const extraCos = { janitor: new Co(janitorLife), dog0: new Co(() => dogLife(dogs[0], dogs[1])), dog1: new Co(() => dogLife(dogs[1], dogs[0])), courier: new Co(courierLife), turkey: new Co(turkeyLife), reindeer: new Co(reindeerLife), elf: new Co(elfLife), water: new Co(waterLife) };
 turkeys.forEach((t, k) => { if (k) extraCos['turkey' + k] = new Co(() => flockLife(t, k)); });   // the Thanksgiving flock
+crew.forEach((e, k) => { extraCos['crew' + k] = new Co(() => crewLife(e)); });   // the holidays: elves, mice, Santa
+mice.forEach((mo, k) => { extraCos['mouse' + k] = new Co(() => mouseLife(mo)); });
+extraCos.santa = new Co(santaLife);
 const cos = [...workers.map(w => (w.co = new Co(() => life(w), w))), ...Object.values(extraCos)];
 if (!params.has('seed')) seed = (Math.random() * 1e9) | 0;
 if (params.get('dogs') === '1') dogs.forEach(d => { d.follow = true; });   // preview: both poodles come in right away
@@ -4630,7 +5055,7 @@ const CLICK_LINES = ["Hi, what's up?", "I'm busy!", 'Trying to find a tree, want
 function personAt_(e) {   // the front-most person under the mouse, or null
   const dpr = window.devicePixelRatio || 1, x = e.clientX * dpr / scale - OX, y = e.clientY * dpr / scale - OY;
   let best = null;
-  for (const w of [...workers, courier, waterGuy, janitor]) {
+  for (const w of [...workers, courier, waterGuy, janitor, santa]) {
     if (!w.present || w.hidden || !w.frames || w.isDog) continue;
     const h = w.seated ? 13 : 17;   // sprite box from the top of the head down
     if (x >= w.headX - 6 && x <= w.headX + 6 && y >= w.headTop - 1 && y <= w.headTop + h && (!best || w.headTop > best.headTop)) best = w;
@@ -4643,6 +5068,7 @@ function personAt_(e) {   // the front-most person under the mouse, or null
   if (reindeer.present && rb && x >= rb[0] && x <= rb[0] + rb[2] && y >= rb[1] && y <= rb[1] + rb[3] && (!best || reindeer.headTop > best.headTop)) best = reindeer;
   const eb = elf.box;
   if (elf.present && eb && x >= eb[0] && x <= eb[0] + eb[2] && y >= eb[1] && y <= eb[1] + eb[3] && (!best || elf.headTop > best.headTop)) best = elf;
+  for (const t of crew.concat(mice)) { const b = t.box; if (t.present && b && x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3] && (!best || t.headTop > best.headTop)) best = t; }
   for (const t of turkeys) if (t.present && x >= t.headX - 8 && x <= t.headX + 8 && y >= t.headTop - 1 && y <= t.headTop + 14 && (!best || t.headTop > best.headTop)) best = t;
   return best;
 }
@@ -4727,6 +5153,9 @@ function poke_(w) {
   if (turkeys.includes(w)) { say_(w, pick(GOBBLE), 2.5, true); return; }   // click the turkey and it gobbles
   if (w === reindeer) { say_(w, pick(REINDEER_LINES), 3, true); return; }
   if (w === elf) { say_(w, pick(ELF_LINES), 3, true); return; }
+  if (w === santa) { say_(w, pick(SANTA_LINES), 3.5, true); return; }
+  if (crew.includes(w)) { say_(w, pick(w.broom || w.carry ? CREW_LINES : DESK_ELF_LINES), 3, true); return; }
+  if (mice.includes(w)) { say_(w, pick(MOUSE_LINES), 3.5, true); return; }
   if (w.angryUntil > TIME) return;   // still cross: clicks do nothing
   w.pokes = (w.pokes || []).filter(t => TIME - t < CLICK_WINDOW);
   if (w.pokes.length >= CLICK_BURST) {
