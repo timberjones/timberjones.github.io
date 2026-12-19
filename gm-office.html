@@ -1635,7 +1635,7 @@ function* visit(w, kind) {
 }
 // lunch at the big table; if it's full they head out for lunch instead
 function* lunchAtTable(w) {
-  const open = () => LUNCH_SEATS.filter(s => !s.occ && !s.claimed && !(s.owner && s.owner.present));   // not HR's seat on her days
+  const open = () => LUNCH_SEATS.filter(s => !s.occ && !s.claimed && !s.elf && !(s.owner && s.owner.present));   // not HR's seat on her days
   if (!open().length) { w.lunchMode = 'out'; return; }   // life() sees lunch + 'out' and walks them out
   standUp(w); yield 0.3;
   if (chance(0.5) && !SPOTS.micro.spots[0].busy) {
@@ -2179,11 +2179,12 @@ function drawElf(t) {
 // The cleanup (HOLS.cleanup, Dec 26-Jan 3, 9-5 every day): Santa, sack on his back, and 3 elves with brooms. They sweep
 // up the wrapping paper, cart boxes out to the hallway, and take down the tinsel and then the tree's trimmings (see
 // xmasStage_). Santa empties his sack out in the hallway now and then. Click any of them and they answer.
+const DANCE_ELF_LINES = ['Jingle bell rock!', 'No desk? No problem!', "Let's dance!"];
 const DESK_ELF_LINES = ['Checking it twice!', 'Naughty or nice... nice!', 'So many emails!', 'Is it lunch yet?', 'A quote for 200 candy canes!', 'Toy orders are way up!', 'Back to work, elves!'];
 const CREW_LINES = ['Sweep sweep sweep!', 'So much wrapping paper!', 'Careful with the tinsel!', 'One more box!', "This one's empty too!", 'Almost done, Santa!', 'Who opened all of these?'];
 const SANTA_LINES = ['Ho ho ho!', 'What a wonderful mess!', 'Who left these cookie crumbs?', 'Easy with those baubles!', 'Now, Dasher! Now, Dancer! Now, cleanup!', 'Merry Christmas to all!', 'Same time next year, elves!'];
 const MOUSE_LINES = ['Squeak!', "'Twas the night before Christmas...", 'Not a creature was stirring... except us!', 'Not even a mouse? Oops.', 'The stockings were hung by the chimney with care.', 'Happy Christmas to all, and to all a good night!', 'Any cookies left?'];
-const CREW_POSES = ['stand', 'walk', 'sit', 'sweep', 'reach'];
+const CREW_POSES = ['stand', 'walk', 'sit', 'sweep', 'reach', 'dance'];
 // who works today and when: from the date, so every screen agrees
 let crewPlanKey = '', crewPlanMemo = null;
 function crewPlan_() {
@@ -2228,8 +2229,23 @@ for (const t of TABLES) if (t.tinsel != null) {
 }
 const ELF_DESKS = deskSeats.filter(s => [14, 18, 24, 28, 34, 38].includes(s.x));   // the island desks
 // someone's in it, or it's someone's desk today: its owner, or a floater (or anyone) who has it for the day (2026-12-21: elves never share a chair)
-const bumped_ = s => !!(s.occ && !crew.includes(s.occ)) || !!(s.owner && (s.owner.today || s.owner.present)) || workers.some(o => o.home === s && (o.today || o.present));
-function elfSeat_(e) { const ok = ELF_DESKS.filter(s => (!s.elf || s.elf === e) && !bumped_(s)); return ok.length ? pick(ok) : null; }
+const bumped_ = s => !!(s.occ && !crew.includes(s.occ)) || !!s.claimed || !!(s.owner && (s.owner.today || s.owner.present)) || workers.some(o => o.home === s && (o.today || o.present));
+// An island desk if there's one free, else a side seat at the kitchen table, else none (they dance by the tree) (2026-12-21)
+const ELF_LUNCH = LUNCH_SEATS.filter(s => s.face === 'left' || s.face === 'right');
+function elfSeat_(e) {
+  for (const list of [ELF_DESKS, ELF_LUNCH]) { const ok = list.filter(s => (!s.elf || s.elf === e) && !bumped_(s)); if (ok.length) return pick(ok); }
+  return null;
+}
+function* elfDance_(e, spd) {   // no seat anywhere: dance by the tree for a bit, then look again
+  const taken = new Set(crew.filter(o => o !== e && o.present && o.tx >= 0).map(o => idx(o.tx, o.ty)));
+  const spots = TREE_JOBS.filter(([x, y]) => !taken.has(idx(x, y))), [x, y] = pick(spots.length ? spots : TREE_JOBS);
+  if (!(e.tx === x && e.ty === y) && !(yield* walkTo(e, x, y, spd))) { yield 3; return; }
+  e.pose = 'dance'; e.dir = 'down';
+  if (chance(0.4)) say_(e, pick(DANCE_ELF_LINES), 3, true);
+  const end = TIME + rnd(20, 45);
+  while (TIME < end && crewMode_(e) === 'desk' && !elfSeat_(e)) yield 3;
+  e.pose = 'stand';
+}
 function elfSit_(e, s) { s.elf = e; Object.assign(e, { present: true, seat: s, px: s.x * C8, py: s.y * C8, tx: s.x, ty: s.y, dir: s.face, pose: 'sit' }); }
 function elfStand_(e) { if (e.seat) { if (e.seat.elf === e) e.seat.elf = null; e.seat = null; } if (e.pose === 'sit') e.pose = 'stand'; }
 // ---- the wrapping paper on the floor: [x, y, kind, colours, cell x, cell y]; the first ones stay longest. Lots round the
@@ -2280,7 +2296,7 @@ function* crewLife(e) {
     const SPD = 34;
     if (TIME < 5 || e.resume) {   // the page opened mid-shift (or took over from another screen): already at it
       e.resume = false;
-      if (mode === 'desk') { const s = elfSeat_(e); if (!s) { yield 30; continue; } elfSit_(e, s); }
+      if (mode === 'desk') { const s = elfSeat_(e); if (s) elfSit_(e, s); else { const [x, y] = pick(TREE_JOBS); Object.assign(e, { present: true, px: x * C8, py: y * C8, tx: x, ty: y, pose: 'stand', dir: 'down' }); } }
       else { const [x, y] = pick(HOL_FLOOR); Object.assign(e, { present: true, px: x * C8, py: y * C8, tx: x, ty: y, pose: 'stand', dir: 'down', broom: true }); }
     } else yield* crewIn_(e, SPD);
     if (mode === 'desk') yield* deskShift_(e, SPD); else yield* cleanShift_(e, SPD);
@@ -2309,7 +2325,7 @@ function* deskShift_(e, spd) {
     if (!e.seat || bumped_(e.seat)) {   // find a desk (again, if its owner just came in)
       elfStand_(e);
       const s = elfSeat_(e);
-      if (!s) { yield 20; continue; }
+      if (!s) { yield* elfDance_(e, spd); continue; }
       s.elf = e;   // spoken for
       if (!(yield* walkTo(e, s.x, s.y, spd))) { s.elf = null; yield 5; continue; }
       elfSit_(e, s);
@@ -2445,13 +2461,16 @@ function drawCrewElf(e) {
     e.headX = sx + 4; e.headTop = sy; e.box = [sx - 1, sy, 11, 15];
     return;
   }
-  const walking = e.pose === 'walk', f = walking && Math.floor(e.walkT * 6) % 2 ? 'B' : 'A';
-  const lift = walking ? Math.round(Math.abs(Math.sin(e.walkT * 9)) * 2.5) : e.pose === 'reach' && (TIME * 2.5 + e.k * 0.3) % 1 < 0.35 ? 3 : 0;   // reaching: little hops
+  const dancing = e.pose === 'dance', beat = TIME * 3.2 + e.k * 0.7;
+  const walking = e.pose === 'walk', f = (walking && Math.floor(e.walkT * 6) % 2) || (dancing && Math.floor(beat) % 2) ? 'B' : 'A';
+  const lift = walking ? Math.round(Math.abs(Math.sin(e.walkT * 9)) * 2.5) : e.pose === 'reach' && (TIME * 2.5 + e.k * 0.3) % 1 < 0.35 ? 3
+    : dancing && beat % 1 < 0.4 ? 2 : 0;   // reaching: little hops; dancing: a hop on every beat
+  const dir = dancing ? ['down', 'left', 'down', 'right'][Math.floor(beat / 2) % 4] : e.dir;   // ...turning side to side
   if (!CLASSIC) groundShadow_(X + 4, Y + 8, lift > 2 ? 3 : 4);
   const sx = X, sy = Y + 8 - 15 - lift, broom = e.broom && !e.carry, gx = e.dir === 'right' ? sx + 5 : e.dir === 'left' ? sx - 5 : sx;
   if (broom && e.dir === 'up') drawBroom_(sx, sy + lift, e.dir, e.pose === 'sweep');
   if (e.carry && e.dir === 'up') drawCarton_(gx, sy + 14, 9, 7);
-  blit(F[e.dir + f], sx, sy);
+  blit(F[dir + f], sx, sy);
   if (e.carry && e.dir !== 'up') drawCarton_(gx, sy + 16, 9, 7);
   if (broom && e.dir !== 'up') drawBroom_(sx, sy + lift, e.dir, e.pose === 'sweep');
   e.headX = sx + 4; e.headTop = sy; e.box = e.carry ? [sx - 5, sy, 19, 16] : [sx - 1, sy, 11, 15];
@@ -4843,7 +4862,7 @@ let okTexts = null, okFeed = null;
 function okText_(t) {   // only lines this page could have said itself, so a forged snapshot can't put words on the TV
   if (!okTexts || okFeed !== feed) {
     okFeed = feed;
-    const all = [].concat(CLICK_LINES, [ANGRY_LINE, WOOF, CFO_LINE], GOBBLE, REINDEER_LINES, ELF_LINES, DESK_ELF_LINES, CREW_LINES, SANTA_LINES, MOUSE_LINES, GREETINGS.morning, GREETINGS.bye, COURIER_LINES, WATER_LINES, JANITOR_SONGS, JANITOR_WHO, JANITOR_SHRUG);
+    const all = [].concat(CLICK_LINES, [ANGRY_LINE, WOOF, CFO_LINE], GOBBLE, REINDEER_LINES, ELF_LINES, DESK_ELF_LINES, DANCE_ELF_LINES, CREW_LINES, SANTA_LINES, MOUSE_LINES, GREETINGS.morning, GREETINGS.bye, COURIER_LINES, WATER_LINES, JANITOR_SONGS, JANITOR_WHO, JANITOR_SHRUG);
     for (const k in ROLES) if (ROLES[k].lines) all.push(...ROLES[k].lines);
     for (const k in ACTIONS) for (const a of ACTIONS[k]) if (a.lines) all.push(...a.lines);
     if (feed) for (const e of feed.feed) if (Array.isArray(e.speech)) all.push(...e.speech);
@@ -5155,7 +5174,7 @@ function poke_(w) {
   if (w === reindeer) { say_(w, pick(REINDEER_LINES), 3, true); return; }
   if (w === elf) { say_(w, pick(ELF_LINES), 3, true); return; }
   if (w === santa) { say_(w, pick(SANTA_LINES), 3.5, true); return; }
-  if (crew.includes(w)) { say_(w, pick(w.broom || w.carry ? CREW_LINES : DESK_ELF_LINES), 3, true); return; }
+  if (crew.includes(w)) { say_(w, pick(w.broom || w.carry ? CREW_LINES : w.pose === 'dance' ? DANCE_ELF_LINES : DESK_ELF_LINES), 3, true); return; }
   if (mice.includes(w)) { say_(w, pick(MOUSE_LINES), 3.5, true); return; }
   if (w.angryUntil > TIME) return;   // still cross: clicks do nothing
   w.pokes = (w.pokes || []).filter(t => TIME - t < CLICK_WINDOW);
