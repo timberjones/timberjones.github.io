@@ -1037,6 +1037,7 @@ CHARS['8100200'] = { kind: 'dog', k: 0, name: 'White poodle', coat: ['#f6f4ee', 
 CHARS['8100201'] = { kind: 'dog', k: 1, name: 'Brown poodle', coat: ['#8a5a32', '#6b4126'] };   // the brown one
 CHARS['8100300'] = { kind: 'janitor', name: 'the janitor', look: { hair: '#9aa4b0', skin: 2, shirt: '#4f6d8f', pants: '#3a3f55', style: 'short', beard: true } };   // the night janitor
 ['Green elf', 'Red elf', 'Blue elf', 'Green elf #2'].forEach((name, k) => { CHARS['81004' + String(k).padStart(2, '0')] = { kind: 'elf', k, name }; });   // the holiday elves (desk / cleanup crew, 2026-12-21)
+CHARS['8100500'] = { kind: 'santa', name: 'Santa', look: { hair: '#f2ebe0', skin: 0, shirt: '#d9302a', pants: '#d9302a', shoes: '#1a1214', style: 'short', beard: true, moustache: true, build: 'big', hat: '#d9302a', beanie: false, santa: true, sex: 'm' } };   // Santa himself (2026-12-21)
 const charOf_ = uid => CHARS[String(uid)] || null;
 // Santa hats handed out for Christmas, by user id (picked at random, 2026-12-15). Only on a look with no hat, and only until
 // they save a look on gm-user.html: from then on it says whether they wear one (santa: true / false).
@@ -2258,7 +2259,7 @@ function miceOn_(k) {
 }
 const crew = [0, 1, 2, 3].map(k => Object.assign(newTurkey_(), { k, carry: false, broom: false, seat: null }));
 const mice = [0, 1, 2, 3].map(k => Object.assign(newTurkey_(), { k, act: '', hd: k % 2 ? 'left' : 'right' }));
-const SANTA_LOOK = { hair: '#f2ebe0', skin: 0, shirt: '#d9302a', pants: '#d9302a', shoes: '#1a1214', style: 'short', beard: true, moustache: true, build: 'big', hat: '#d9302a', beanie: false, santa: true };
+const SANTA_LOOK = CHARS['8100500'].look;
 const santa = { role: 'santa', talk: 1, present: false, hidden: false, seated: false, headset: false, bag: false,
   px: 0, py: 0, tx: -1, ty: -1, dir: 'right', walkT: 0, pose: 'stand', bubble: null, headX: 0, headTop: 0, v: {}, frames: null, look: SANTA_LOOK };
 // where they go
@@ -3507,6 +3508,7 @@ function pickAt_(x, y, tight) {   // tight: the phone's fit is rougher (it saw o
   near(reindeer, -5, 18);
   near(janitor, -2, 13);
   for (const e of crew) near(e, 0, 12);   // the holiday elves
+  near(santa, -3, 14);
   if (!best) return null;
   return best.v && best.v.uid ? baseUid_(best.v.uid) : charIdOf_(best);
 }
@@ -4656,6 +4658,7 @@ function charIdOf_(e) {
   if (dogs.includes(e)) return charIdsBy_['dog:' + dogs.indexOf(e)] || null;
   if (e === janitor) return charIdsBy_['janitor:0'];
   if (crew.includes(e)) return charIdsBy_['elf:' + e.k] || null;
+  if (e === santa) return charIdsBy_['santa:0'];
   if (workers.includes(e) && !e.visitor && !e.variants.some(v => v.uid)) return charIdsBy_['p:' + e.sid] || null;
   return null;
 }
@@ -4667,10 +4670,11 @@ function beastOf_(uid) {
   if (ch.kind === 'turkey' && turkeys[ch.k]) { const t = turkeys[ch.k], k = ch.k; return { e: t, co: k ? 'turkey' + k : 'turkey', life: k ? () => flockLife(t, k) : turkeyLife, lines: GOBBLE }; }
   if (ch.kind === 'dog' && dogs[ch.k]) { const d = dogs[ch.k], o = dogs[1 - ch.k]; return { e: d, co: 'dog' + ch.k, life: () => dogLife(d, o), lines: [WOOF] }; }
   if (ch.kind === 'janitor') return { e: janitor, co: 'janitor', life: janitorLife, lines: JANITOR_SONGS };
+  if (ch.kind === 'santa') return { e: santa, co: 'santa', life: santaLife, lines: SANTA_LINES };
   if (ch.kind === 'elf' && crew[ch.k]) { const e = crew[ch.k]; return { e, co: 'crew' + ch.k, life: () => crewLife(e), lines: DESK_ELF_LINES.concat(CREW_LINES) }; }
   return null;
 }
-const BEASTS_ = () => [reindeer, ...turkeys, ...dogs, janitor, ...crew];   // driven without a desk or a chair (the janitor too)
+const BEASTS_ = () => [reindeer, ...turkeys, ...dogs, janitor, ...crew, santa];   // driven without a desk or a chair (the janitor too)
 function beastRelay_(b, m) {   // hello / step / hb / bye / bark for an animal (like the worker code below, minus chairs)
   const e = b.e, co = extraCos[b.co];
   if (m.t === 'bye') { beastRelease_(b); return; }
@@ -4678,6 +4682,7 @@ function beastRelay_(b, m) {   // hello / step / hb / bye / bark for an animal (
   if (m.t !== 'hello' && m.t !== 'step' && m.t !== 'hb') return;
   if (!e.ctl) {
     if (e === reindeer) reindeerFrames_(); else if (turkeys.includes(e)) turkeyFrames_();
+    if (e === santa) santa.frames = santa.frames || framesFor_(SANTA_LOOK);
     if (crew.includes(e)) { crewFrames_(e.k); elfStand_(e); Object.assign(e, { carry: false, broom: false }); }   // an elf leaves its chair (and its broom / carton)
     if (e === janitor) Object.assign(e, { frames: e.frames || framesFor_(JANITOR_LOOK), mopping: false, asking: false, leaving: false, phones: true });
     const enter = !e.present || e.tx < 0;   // not in the office (or still in the hallway): it comes in through the door
