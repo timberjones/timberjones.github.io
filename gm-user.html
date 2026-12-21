@@ -55,7 +55,12 @@
   #aim video, #aim canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   #aim video { object-fit: contain; }
   #aim canvas { touch-action: none; cursor: crosshair; }
-  #aimMsg { margin: 0; text-align: center; font-size: 0.95rem; min-height: 2.8em; }
+  #aimMsg { margin: 0; text-align: center; font-size: 0.95rem; line-height: 1.4; height: 2.8em; overflow: hidden; flex: none; }
+  /* a picked name never changes the buttons' size (a long one used to wrap the button and squeeze the camera view) */
+  #aim .trow { flex: none; }
+  #aim .trow .btn { height: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #aimTake { flex: 1; min-width: 0; font-size: 0.9rem; }
+  #aimClose { flex: none; }
   #aim .btn:disabled { opacity: 0.45; cursor: default; }
   #aimClose { color: #fff; }
   #again { margin-top: 14px; font-size: 0.9rem; color: var(--muted); }
@@ -284,12 +289,17 @@ const newId = () => '9' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0
 const charLook = { get: uid => { try { return JSON.parse(store.get('gmCharLook:' + uid)); } catch (e) { return null; } }, set: (uid, l) => store.set('gmCharLook:' + uid, JSON.stringify(l)) };
 function beastFrames(ch) {
   if (ch.kind === 'dog') return dogFrames(ch.coat[0], ch.coat[1]);
+  if (ch.kind === 'elf') {   // the holiday elves: the office's elf sprites, in that elf's outfit
+    const p = CREW_PALS[ch.k % CREW_PALS.length];
+    return { rightA: bakeRows(ELF_R_A, p), rightB: bakeRows(ELF_R_B, p), leftA: bakeRows(ELF_R_A, p, true), leftB: bakeRows(ELF_R_B, p, true),
+      downA: bakeRows(ELF_D_A, p), downB: bakeRows(ELF_D_B, p), upA: bakeRows(ELF_U_A, p), upB: bakeRows(ELF_U_B, p) };
+  }
   const [R_A, R_B, D_A, D_B, U_A, U_B, pal] = ch.kind === 'reindeer'
     ? [DEER_R_A, DEER_R_B, DEER_D_A, DEER_D_B, DEER_U_A, DEER_U_B, DEER_PAL] : [TURKEY_R_A, TURKEY_R_B, TURKEY_D_A, TURKEY_D_B, TURKEY_U_A, TURKEY_U_B, TURKEY_PAL];
   return { rightA: bakeRows(R_A, pal), rightB: bakeRows(R_B, pal), leftA: bakeRows(R_A, pal, true), leftB: bakeRows(R_B, pal, true),
     downA: bakeRows(D_A, pal), downB: bakeRows(D_B, pal), upA: bakeRows(U_A, pal), upB: bakeRows(U_B, pal) };
 }
-const BEAST_SOUND = { dog: 'Woof', turkey: 'Gobble', reindeer: 'Jingle' };
+const BEAST_SOUND = { dog: 'Woof', turkey: 'Gobble', reindeer: 'Jingle', elf: 'Cheer' };
 function startAs(uid) {
   uid = String(uid).replace(/\D/g, '').slice(0, 8);
   if (!uid) { $('pickErr').textContent = 'Type a user id (numbers only).'; return; }

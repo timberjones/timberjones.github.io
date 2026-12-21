@@ -1036,6 +1036,7 @@ for (let k = 0; k < 12; k++) CHARS['81001' + String(k).padStart(2, '0')] = { kin
 CHARS['8100200'] = { kind: 'dog', k: 0, name: 'White poodle', coat: ['#f6f4ee', '#d4d0c6'] };      // the white poodle
 CHARS['8100201'] = { kind: 'dog', k: 1, name: 'Brown poodle', coat: ['#8a5a32', '#6b4126'] };   // the brown one
 CHARS['8100300'] = { kind: 'janitor', name: 'the janitor', look: { hair: '#9aa4b0', skin: 2, shirt: '#4f6d8f', pants: '#3a3f55', style: 'short', beard: true } };   // the night janitor
+['Green elf', 'Red elf', 'Blue elf', 'Green elf #2'].forEach((name, k) => { CHARS['81004' + String(k).padStart(2, '0')] = { kind: 'elf', k, name }; });   // the holiday elves (desk / cleanup crew, 2026-12-21)
 const charOf_ = uid => CHARS[String(uid)] || null;
 // Santa hats handed out for Christmas, by user id (picked at random, 2026-12-15). Only on a look with no hat, and only until
 // they save a look on gm-user.html: from then on it says whether they wear one (santa: true / false).
@@ -2060,6 +2061,8 @@ function drawReindeer(t) {
 // day, any hour), ?elf=0 = never. (2026-11-29)
 // G hat, g hat shade, W fur trim / pompom, S skin, s skin shade, e eye, m mouth, R collar, T tunic, t tunic shade,
 // K belt, Y buckle, L stripy legs (red), l (white), H curly shoes
+// @shared-begin: gm-user.html loads the code between these markers (people + office layout), keep it page-agnostic
+// (the elves' sprites: the crew elves can be driven from gm-user.html, 2026-12-21)
 const ELF_D_A = [
   '....W....',
   '....G....',
@@ -2098,6 +2101,10 @@ const ELF_R_A = [
 const ELF_R_B = ELF_R_A.map((r, j) => j === 12 ? '..L...l..' : j === 13 ? '.l.....L.' : j === 14 ? 'HH.....HH' : r);
 const ELF_PAL = { G: '#2f8a46', g: '#1e6534', W: '#f2ebe0', S: '#f0c8a0', s: '#d8a070', e: '#1a1214', m: '#c25a50', R: '#d9302a',
   T: '#3aa556', t: '#2a7a40', K: '#2a1a10', Y: '#f2c43c', L: '#d9302a', l: '#f2ebe0', H: '#c22a2a' };
+// the desk / cleanup elves' three outfits: green, red, blue
+const CREW_PALS = [ELF_PAL, Object.assign({}, ELF_PAL, { G: '#d9302a', g: '#a8221e', T: '#d9302a', t: '#a8221e', L: '#2f8a46', H: '#2f8a46' }),
+  Object.assign({}, ELF_PAL, { G: '#3b6fd6', g: '#2a4fa0', T: '#3b6fd6', t: '#2a4fa0' })];
+// @shared-end
 const ELF_DROP_LINES = ['Special delivery!', 'Do not open until Christmas!', 'Ho ho ho!', "Santa says hi!"];
 const ELF_POP_LINES = ['Surprise!', 'Ta-da!', 'Merry Christmas!', "Phew, it was stuffy in there!", 'Ho ho ho!'];
 const ELF_LINES = ELF_DROP_LINES.concat(ELF_POP_LINES, ['Back to the workshop!', 'Have you been good this year?']);
@@ -2351,8 +2358,6 @@ function drawDonutBox_(x, y) {   // the donuts, a dozen-box with six left, open 
   }
 }
 // ---- the elves (desk and cleanup): the delivery elf's sprites in three outfits, plus sitting at a desk, typing
-const CREW_PALS = [ELF_PAL, Object.assign({}, ELF_PAL, { G: '#d9302a', g: '#a8221e', T: '#d9302a', t: '#a8221e', L: '#2f8a46', H: '#2f8a46' }),
-  Object.assign({}, ELF_PAL, { G: '#3b6fd6', g: '#2a4fa0', T: '#3b6fd6', t: '#2a4fa0' })];
 const ELF_SIT_A = ELF_R_A.slice(0, 12).concat(['...LlLlL.', '.......l.', '.......HH']);
 const ELF_SIT_B = ELF_SIT_A.map((r, j) => j === 10 ? '..KKKYKKS' : j === 11 ? '..tTTTT..' : r);
 const CREW_FRAMES = [];
@@ -3501,6 +3506,7 @@ function pickAt_(x, y, tight) {   // tight: the phone's fit is rougher (it saw o
   for (const t of turkeys) near(t, -1, 13);
   near(reindeer, -5, 18);
   near(janitor, -2, 13);
+  for (const e of crew) near(e, 0, 12);   // the holiday elves
   if (!best) return null;
   return best.v && best.v.uid ? baseUid_(best.v.uid) : charIdOf_(best);
 }
@@ -4649,6 +4655,7 @@ function charIdOf_(e) {
   if (turkeys.includes(e)) return charIdsBy_['turkey:' + turkeys.indexOf(e)] || null;
   if (dogs.includes(e)) return charIdsBy_['dog:' + dogs.indexOf(e)] || null;
   if (e === janitor) return charIdsBy_['janitor:0'];
+  if (crew.includes(e)) return charIdsBy_['elf:' + e.k] || null;
   if (workers.includes(e) && !e.visitor && !e.variants.some(v => v.uid)) return charIdsBy_['p:' + e.sid] || null;
   return null;
 }
@@ -4660,9 +4667,10 @@ function beastOf_(uid) {
   if (ch.kind === 'turkey' && turkeys[ch.k]) { const t = turkeys[ch.k], k = ch.k; return { e: t, co: k ? 'turkey' + k : 'turkey', life: k ? () => flockLife(t, k) : turkeyLife, lines: GOBBLE }; }
   if (ch.kind === 'dog' && dogs[ch.k]) { const d = dogs[ch.k], o = dogs[1 - ch.k]; return { e: d, co: 'dog' + ch.k, life: () => dogLife(d, o), lines: [WOOF] }; }
   if (ch.kind === 'janitor') return { e: janitor, co: 'janitor', life: janitorLife, lines: JANITOR_SONGS };
+  if (ch.kind === 'elf' && crew[ch.k]) { const e = crew[ch.k]; return { e, co: 'crew' + ch.k, life: () => crewLife(e), lines: DESK_ELF_LINES.concat(CREW_LINES) }; }
   return null;
 }
-const BEASTS_ = () => [reindeer, ...turkeys, ...dogs, janitor];   // driven without a desk or a chair (the janitor too)
+const BEASTS_ = () => [reindeer, ...turkeys, ...dogs, janitor, ...crew];   // driven without a desk or a chair (the janitor too)
 function beastRelay_(b, m) {   // hello / step / hb / bye / bark for an animal (like the worker code below, minus chairs)
   const e = b.e, co = extraCos[b.co];
   if (m.t === 'bye') { beastRelease_(b); return; }
@@ -4670,6 +4678,7 @@ function beastRelay_(b, m) {   // hello / step / hb / bye / bark for an animal (
   if (m.t !== 'hello' && m.t !== 'step' && m.t !== 'hb') return;
   if (!e.ctl) {
     if (e === reindeer) reindeerFrames_(); else if (turkeys.includes(e)) turkeyFrames_();
+    if (crew.includes(e)) { crewFrames_(e.k); elfStand_(e); Object.assign(e, { carry: false, broom: false }); }   // an elf leaves its chair (and its broom / carton)
     if (e === janitor) Object.assign(e, { frames: e.frames || framesFor_(JANITOR_LOOK), mopping: false, asking: false, leaving: false, phones: true });
     const enter = !e.present || e.tx < 0;   // not in the office (or still in the hallway): it comes in through the door
     if (enter) Object.assign(e, { present: true, px: e.present && e.px < 0 ? e.px : hallX(), py: 25 * C8, tx: 0, ty: 25, dir: 'right' });
