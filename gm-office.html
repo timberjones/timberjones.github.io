@@ -78,6 +78,7 @@
     ?xmas=1         the Christmas tree (right of the TV, by the kitchen), any day (December only otherwise; ?xmas=0 = never)
     ?gifts=8        that many presents under the tree, 0-16 (otherwise 1 on Dec 1, growing to 16 by Dec 25)
     ?reindeer=1     the red-nosed Christmas reindeer comes in now (December only otherwise, once an hour; ?reindeer=0 = never)
+    ?maint=1        the building's maintenance man comes in now (otherwise only on MAINT_DAY, 8-6, every 5-10 min; ?maint=0 = never)
     ?elf=1          an elf brings the big present now (otherwise with the tree, weekdays 9-5, every 5-15 min; ?elf=0 = never)
     ?date=2026-12-25  preview a date (Eastern): the holidays (see HOLS): desk elves Dec 21-24, mice Dec 24 eve-25,
                     Santa's cleanup Dec 26-Jan 3 (try with ?time=13:00); ?mess=0.5 forces the wrapping paper on the floor (0-1);
@@ -879,9 +880,9 @@ class Co {
 // (or is stepping into it) they wait; after a moment they route around; if there's no way around (two people face
 // to face in a narrow gap) they squeeze past after a few seconds, so nobody is ever stuck. Dogs slip past
 // people.
-const isPerson_ = e => e === courier || e === waterGuy || e === janitor || (e.home && !dogs.includes(e));
+const isPerson_ = e => e === courier || e === waterGuy || e === janitor || e === maint || (e.home && !dogs.includes(e));
 function personIn_(x, y, me) {   // someone else standing in, or stepping into, cell (x, y)
-  for (const o of workers.concat(courier, waterGuy, janitor)) {
+  for (const o of workers.concat(courier, waterGuy, janitor, maint)) {
     if (o === me || !o.present || o.hidden || o.seated) continue;
     if ((o.tx === x && o.ty === y) || (o.pose === 'walk' && o.nx === x && o.ny === y)) return o;   // a stale mark from an interrupted step doesn't count
   }
@@ -889,7 +890,7 @@ function personIn_(x, y, me) {   // someone else standing in, or stepping into, 
 }
 function peopleCells_(me) {   // cells taken by other people standing around, to route around
   const set = new Set();
-  for (const o of workers.concat(courier, waterGuy, janitor)) {
+  for (const o of workers.concat(courier, waterGuy, janitor, maint)) {
     if (o === me || !o.present || o.hidden || o.seated || o.tx < 0) continue;
     set.add(idx(o.tx, o.ty)); if (o.pose === 'walk' && o.nx != null) set.add(idx(o.nx, o.ny));
   }
@@ -2762,6 +2763,64 @@ function* waterVisit() {
   yield* walkStraight(waterGuy, hallX(), out * C8);
   waterGuy.present = false;
 }
+// ---------------------------------------------------------------- the building's maintenance man (weekdays, office hours)
+// Tall, bald, tanned, all in black. Only on MAINT_DAY (8 am-6 pm), he keeps dropping by: every 5-10 minutes he walks in from the hallway and potters around the front of
+// the office for a couple of minutes: the entrance, in front of the office TV, the kitchen. He sings to himself the whole
+// time (just music notes floating up, no words), stops for a moment here and there, then heads back out. Click him
+// and he hums at you (a note bubble). ?maint=1 sends him in now, ?maint=0 = never. (2026-12-22)
+const MAINT_DAY = '2026-12-22';   // just this one day (any day with ?maint=1)
+const MAINT_LOOK = { hair: '#d39c6e', skin: 2, shirt: '#24242a', pants: '#18181c', style: 'short', build: 'tall' };   // bald: the scalp a shade lighter than his (tanned) skin
+const MAINT_FLOOR = FLOOR.filter(([x, y]) => x >= 7 && x <= 34 && y >= 19);   // entrance, in front of the TV, the kitchen
+const maint = { role: 'maint', talk: 0, present: false, hidden: false, seated: false, headset: false, bag: false, singing: false,
+  px: 0, py: 0, tx: -1, ty: -1, dir: 'right', walkT: 0, pose: 'stand', bubble: null, headX: 0, headTop: 0, v: {}, frames: null };
+let maintPending = params.get('maint') === '1';
+function* maintLife() {
+  if (params.get('maint') === '0') return;
+  if (!maintPending) yield rnd(5, 30);
+  for (;;) {
+    const h = world.hour, today = dn_(zoneDay().key) === dn_(MAINT_DAY) || params.get('maint') === '1';
+    if (!townhallNow_() && (maintPending || (today && h >= 8 && h < 18))) {
+      maintPending = false;
+      yield* maintVisit();
+    }
+    const until = TIME + rnd(300, 600); yield () => maintPending || TIME >= until;   // back in 5-10 min
+  }
+}
+function* maintVisit() {
+  const M = maint, row = chance(0.5) ? 25 : 26;
+  Object.assign(M, { frames: M.frames || framesFor_(MAINT_LOOK), look: MAINT_LOOK, present: true, hidden: false, singing: true, px: hallX(), py: row * C8, tx: -1, ty: -1, pose: 'walk' });
+  yield* walkStraight(M, 0, row * C8);
+  M.tx = 0; M.ty = row;
+  const end = TIME + rnd(90, 180);   // 1.5-3 minutes
+  let songEnd = TIME + rnd(15, 40);
+  while (TIME < end && !townhallNow_()) {
+    const near = MAINT_FLOOR.filter(([x, y]) => Math.abs(x - M.tx) + Math.abs(y - M.ty) <= 8 && (x !== M.tx || y !== M.ty));
+    const [x, y] = near.length && !chance(0.2) ? pick(near) : pick(MAINT_FLOOR);
+    yield* walkTo(M, x, y, 18);
+    M.pose = 'stand';
+    if (chance(0.4)) M.dir = pick(FACES);   // looks around (at the TV, the kitchen, the ceiling)
+    yield rnd(3, 9);
+    if (TIME >= songEnd) {   // between songs: a short breather, then the next one
+      M.singing = !M.singing;
+      songEnd = TIME + (M.singing ? rnd(15, 40) : rnd(4, 10));
+    }
+  }
+  M.singing = true;   // humming his way out
+  const out = chance(0.5) ? 25 : 26;
+  yield* walkTo(M, 0, out, 18);
+  yield* walkStraight(M, hallX(), out * C8, 18);
+  M.present = false; M.singing = false;
+}
+const NOTE_PIX = ['.XX', '.X.', '.X.', 'XX.', 'XX.'];   // a little eighth note
+const NOTE_COLS = ['#8b5cf6', '#2f9a8a', '#d9453b'];
+function drawSingNotes_(w) {   // notes drift up off his head, swaying, a new one every ~0.6 s
+  for (let k = 0; k < 3; k++) {
+    const ph = (TIME / 1.8 + k / 3) % 1, n = Math.floor(TIME / 1.8 + k / 3);
+    const x = Math.round(w.headX + (n % 2 ? 3 : -6) + Math.sin(ph * 6.3 + k) * 1.5), y = Math.round(w.headTop - 3 - ph * 12);
+    const c = NOTE_COLS[(n + k) % 3];
+    NOTE_PIX.forEach((r, j) => { for (let i = 0; i < 3; i++) if (r[i] === 'X') P(x + i, y + j, c); });
+  }
+}
 // a one-off line (courier, deliveries); force = replace what this person is saying right now
 function sayLine_(w, text, force) {
   if (!CHAT || w.hidden) return;
@@ -2916,7 +2975,7 @@ Object.assign(COSTUMES, {
   luffy: { look: { hair: '#1a1a24', shirt: '#d9453b', pants: '#3b6fd6', shoes: '#b8865a', hat: null, style: 'short', beard: false, goatee: false, glasses: false }, mods: 'luffy', top: 'strawred' },   // Monkey D. Luffy (One Piece)
 });
 const COSTUME_PICKS = { 2425: 'catears', coo: 'catears', 1426: 'luigi', 2342: 'raincats', 2104: 'bigwitch', 2355: 'luffy', hr: 'waldo' };
-const NO_COSTUME = ['courier', 'water', 'janitor'];   // visitors from outside come as themselves
+const NO_COSTUME = ['courier', 'water', 'janitor', 'maint'];   // visitors from outside come as themselves
 function costumeOf_(w) {   // { kind, frames, top } for this person this season, or null (about 1 in 4 skip it)
   if (!HALLOWEEN || w.isDog || NO_COSTUME.includes(w.role)) return null;
   const holder = w.v || w, look = holder.look || w.look;
@@ -3890,7 +3949,7 @@ function drawSecretArt_() {
   const r = { x: Math.floor(art.x) - 3, y: Math.floor(art.y) - 3, w: Math.ceil(art.w) + 7, h: Math.ceil(art.w) + 7 };
   const hit = e => e.present && !e.hidden && e.px + 12 > r.x && e.px - 3 < r.x + r.w && e.py + 9 > r.y && e.py - 12 < r.y + r.h && e.py + 8 > art.y + 2;
   const front = [...workers.filter(hit).map(w => [w, drawPerson]), ...dogs.filter(hit).map(d => [d, drawDog])];
-  for (const o of [courier, waterGuy, janitor]) if (o.present && hit(o)) front.push([o, drawPerson]);
+  for (const o of [courier, waterGuy, janitor, maint]) if (o.present && hit(o)) front.push([o, drawPerson]);
   for (const t of turkeys) if (hit(t)) front.push([t, drawTurkey]);
   if (hit(reindeer)) front.push([reindeer, drawReindeer]);
   if (hit(santa)) front.push([santa, drawSanta]);
@@ -4076,6 +4135,7 @@ function drawPerson(w) {
   if (cos && cos.top) drawCostumeTop_(cos.top, sx, sy + 1, view);
   if (w.headset) cachedOps_(w.hsCache || (w.hsCache = {}), () => drawHeadset(sx, sy + 1, view));
   if (w === janitor) { drawHeadphones_(sx, sy + 1, view, w.phones); if (w.mop) drawMop_(w, sx, sy, view); }
+  if (w === maint && w.singing && !w.bubble) drawSingNotes_(w);
   if (w.angryUntil > TIME) drawAngry_(sx, sy, view);
   if (w.stareUntil > TIME) stares.push([sx, sy, view, STARE_SECS - (w.stareUntil - TIME)]);   // drawn over everyone (see drawScene)
   if (w.jug && !w.seated) {   // big blue water jug
@@ -4534,6 +4594,7 @@ function render() {
   for (const m of mice) if (m.present) list.push({ key: m.py + C8 + 0.44, draw: () => drawMouse(m) });
   if (courier.present) list.push({ key: courier.py + C8 + 0.5, draw: () => drawPerson(courier) });
   if (waterGuy.present) list.push({ key: waterGuy.py + C8 + 0.5, draw: () => drawPerson(waterGuy) });
+  if (maint.present) list.push({ key: maint.py + C8 + 0.5, draw: () => drawPerson(maint) });
   list.sort((a, b) => a.key - b.key);
   for (const it of list) it.draw();
   for (const a of stares) drawStare_(a[0], a[1], a[2], a[3]);   // the staring eyes pop out over the person he's watching
@@ -4958,8 +5019,8 @@ function setRole_(lead, peers) {
     if (TV_SCREEN) setTimeout(() => { if (syncMode === 'follow' && relay.ok) relaySend_({ t: 'tv' }); }, 1500);
   }
 }
-const idxOf_ = w => w === santa ? -9 : crew.includes(w) ? -200 - crew.indexOf(w) : mice.includes(w) ? -300 - mice.indexOf(w) : w === elf ? -8 : w === reindeer ? -7 : w === turkey ? -6 : turkeys.includes(w) ? -100 - turkeys.indexOf(w) : w === courier ? -1 : w === waterGuy ? -2 : w === janitor ? -5 : dogs.includes(w) ? -3 - dogs.indexOf(w) : workers.indexOf(w);
-const whoAt_ = i => i === -9 ? santa : i <= -300 ? mice[-300 - i] : i <= -200 ? crew[-200 - i] : i === -8 ? elf : i === -7 ? reindeer : i === -6 ? turkey : i <= -100 ? turkeys[-100 - i] : i === -1 ? courier : i === -2 ? waterGuy : i === -5 ? janitor : i <= -3 ? dogs[-3 - i] : workers[i];
+const idxOf_ = w => w === santa ? -9 : crew.includes(w) ? -200 - crew.indexOf(w) : mice.includes(w) ? -300 - mice.indexOf(w) : w === elf ? -8 : w === reindeer ? -7 : w === turkey ? -6 : turkeys.includes(w) ? -100 - turkeys.indexOf(w) : w === courier ? -1 : w === waterGuy ? -2 : w === maint ? -10 : w === janitor ? -5 : dogs.includes(w) ? -3 - dogs.indexOf(w) : workers.indexOf(w);
+const whoAt_ = i => i === -9 ? santa : i <= -300 ? mice[-300 - i] : i <= -200 ? crew[-200 - i] : i === -8 ? elf : i === -7 ? reindeer : i === -6 ? turkey : i <= -100 ? turkeys[-100 - i] : i === -1 ? courier : i === -2 ? waterGuy : i === -10 ? maint : i === -5 ? janitor : i <= -3 ? dogs[-3 - i] : workers[i];
 const ent_ = o => [o.present ? 1 : 0, o.hidden ? 1 : 0, Math.round(o.px * 2) / 2, Math.round(o.py * 2) / 2, o.dir, o.pose,
   o.seated && o.sitAt ? SEATS.indexOf(o.sitAt) : -1, o.headset ? 1 : 0, o.bag ? 1 : 0];
 function sendSnap_() {
@@ -4968,6 +5029,7 @@ function sendSnap_() {
     w: workers.map(w => ent_(w).concat([Math.max(0, w.variants.indexOf(w.v)), w.visitor ? w.v.uid : 0, w.angryUntil > TIME ? Math.round((w.angryUntil - TIME) * 10) / 10 : 0, w.stareUntil > TIME ? Math.round((w.stareUntil - TIME) * 10) / 10 : 0])),
     c: courier.present && courier.look ? ent_(courier).concat([courier.look]) : null,
     j: waterGuy.present && waterGuy.look ? ent_(waterGuy).concat([waterGuy.look, waterGuy.jug ? 1 : 0]) : null,
+    mt: maint.present ? ent_(maint).concat([MAINT_LOOK, maint.singing ? 1 : 0]) : null,
     d: dogs.map(d => [d.present ? 1 : 0, Math.round(d.px * 2) / 2, Math.round(d.py * 2) / 2, d.dir, d.pose]),
     tk: turkey.present ? [Math.round(turkey.px * 2) / 2, Math.round(turkey.py * 2) / 2, turkey.dir, turkey.pose] : null,
     rd: reindeer.present ? [Math.round(reindeer.px * 2) / 2, Math.round(reindeer.py * 2) / 2, reindeer.dir, reindeer.pose] : null,
@@ -5056,6 +5118,8 @@ function applySnap_(m) {
   guest(courier, m.c);
   guest(waterGuy, m.j);
   waterGuy.jug = !!(Array.isArray(m.j) && m.j[10]);
+  guest(maint, m.mt);
+  maint.singing = !!(Array.isArray(m.mt) && m.mt[10]);
   if (Array.isArray(m.d)) m.d.forEach((e, i) => {
     const d = dogs[i];
     if (!d || !Array.isArray(e)) return;
@@ -5124,7 +5188,7 @@ function followStep_(dt) {   // glide everyone toward the latest snapshot
     }
     if (o.pose === 'walk') o.walkT += dt;
   };
-  workers.forEach(glide); dogs.forEach(glide); turkeys.forEach(glide); glide(reindeer); glide(elf); crew.forEach(glide); mice.forEach(glide); glide(santa); glide(courier); glide(waterGuy); glide(janitor);
+  workers.forEach(glide); dogs.forEach(glide); turkeys.forEach(glide); glide(reindeer); glide(elf); crew.forEach(glide); mice.forEach(glide); glide(santa); glide(courier); glide(waterGuy); glide(maint); glide(janitor);
 }
 function seededLook_(uid) {   // a visitor with no look of their own: the same random look on every screen
   const keep = seed; seed = 0; for (const ch of String(uid)) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) | 0;
@@ -5161,9 +5225,10 @@ function takeCharge_() {
   for (const k in extraCos) extraCos[k].w = null;
   courier.present = false; courier.glide = null;
   waterGuy.present = false; waterGuy.glide = null; waterGuy.jug = false; SPOTS.water.spots[0].busy = null;
+  maint.present = false; maint.glide = null; maint.singing = false;
   janitor.glide = null; janitor.asking = false; if (janitor.px < 0) janitor.present = false;   // in the doorway: he's gone
   extraCos.dog0.restart(() => dogLife(dogs[0], dogs[1])); extraCos.dog1.restart(() => dogLife(dogs[1], dogs[0]));
-  extraCos.courier.restart(courierLife); extraCos.turkey.restart(turkeyLife); turkeys.forEach((t, k) => { if (k) extraCos['turkey' + k].restart(() => flockLife(t, k)); }); extraCos.water.restart(waterLife); extraCos.janitor.restart(janitorLife); extraCos.reindeer.restart(reindeerLife); extraCos.elf.restart(elfLife);
+  extraCos.courier.restart(courierLife); extraCos.turkey.restart(turkeyLife); turkeys.forEach((t, k) => { if (k) extraCos['turkey' + k].restart(() => flockLife(t, k)); }); extraCos.water.restart(waterLife); extraCos.maint.restart(maintLife); extraCos.janitor.restart(janitorLife); extraCos.reindeer.restart(reindeerLife); extraCos.elf.restart(elfLife);
   crew.forEach((e, k) => extraCos['crew' + k].restart(() => crewLife(e))); mice.forEach((mo, k) => extraCos['mouse' + k].restart(() => mouseLife(mo))); extraCos.santa.restart(santaLife);
 }
 // Today's real headcount arrived: right after the page opens, just swap who's at their desk (nobody walks in or
@@ -5210,7 +5275,7 @@ if (carried) {
   }
 } else for (const w of workers) if (wantPresent(w)) { w.present = true; placeAtHome_(w); w.greeted = rosterKey; }   // already at work when the page opens (and already said good morning)
 if (janitorTime_()) { placeJanitor_(); if (!carried) janitorWhoAt = 2.5; }   // opened at night: he's mid-shift, and hears you come in
-const extraCos = { janitor: new Co(janitorLife), dog0: new Co(() => dogLife(dogs[0], dogs[1])), dog1: new Co(() => dogLife(dogs[1], dogs[0])), courier: new Co(courierLife), turkey: new Co(turkeyLife), reindeer: new Co(reindeerLife), elf: new Co(elfLife), water: new Co(waterLife) };
+const extraCos = { janitor: new Co(janitorLife), dog0: new Co(() => dogLife(dogs[0], dogs[1])), dog1: new Co(() => dogLife(dogs[1], dogs[0])), courier: new Co(courierLife), turkey: new Co(turkeyLife), reindeer: new Co(reindeerLife), elf: new Co(elfLife), water: new Co(waterLife), maint: new Co(maintLife) };
 turkeys.forEach((t, k) => { if (k) extraCos['turkey' + k] = new Co(() => flockLife(t, k)); });   // the Thanksgiving flock
 crew.forEach((e, k) => { extraCos['crew' + k] = new Co(() => crewLife(e)); });   // the holidays: elves, mice, Santa
 mice.forEach((mo, k) => { extraCos['mouse' + k] = new Co(() => mouseLife(mo)); });
@@ -5227,7 +5292,7 @@ const CLICK_LINES = ["Hi, what's up?", "I'm busy!", 'Trying to find a tree, want
 function personAt_(e) {   // the front-most person under the mouse, or null
   const dpr = window.devicePixelRatio || 1, x = e.clientX * dpr / scale - OX, y = e.clientY * dpr / scale - OY;
   let best = null;
-  for (const w of [...workers, courier, waterGuy, janitor, santa]) {
+  for (const w of [...workers, courier, waterGuy, janitor, maint, santa]) {
     if (!w.present || w.hidden || !w.frames || w.isDog) continue;
     const h = w.seated ? 13 : 17;   // sprite box from the top of the head down
     if (x >= w.headX - 6 && x <= w.headX + 6 && y >= w.headTop - 1 && y <= w.headTop + h && (!best || w.headTop > best.headTop)) best = w;
@@ -5320,7 +5385,8 @@ function cfoWatch_(w) {
   w.inCfoTop = inside;
 }
 function poke_(w) {
-  if (w === janitor) { janitorAsk_(6); return; }   // clicking the janitor: "Who's there?"
+  if (w === janitor) { janitorAsk_(6); return; }
+  if (w === maint) { say(w, 'note', 2.5); return; }   // he just hums at you   // clicking the janitor: "Who's there?"
   if (dogs.includes(w) || w.isDog) { say_(w, WOOF, 2, true); return; }   // click a dog and it barks
   if (turkeys.includes(w)) { say_(w, pick(GOBBLE), 2.5, true); return; }   // click the turkey and it gobbles
   if (w === reindeer) { say_(w, pick(REINDEER_LINES), 3, true); return; }
