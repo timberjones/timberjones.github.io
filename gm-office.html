@@ -79,6 +79,7 @@
     ?gifts=8        that many presents under the tree, 0-16 (otherwise 1 on Dec 1, growing to 16 by Dec 25)
     ?reindeer=1     the red-nosed Christmas reindeer comes in now (December only otherwise, once an hour; ?reindeer=0 = never)
     ?maint=1        the building's maintenance man comes in now (otherwise only on MAINT_DAY, 8-6, every 5-10 min; ?maint=0 = never)
+    ?robots=1       Redash is down: the panicking robots come in now (otherwise whenever the Redash Health Monitor shows a red card; ?robots=0 = never)
     ?elf=1          an elf brings the big present now (otherwise with the tree, weekdays 9-5, every 5-15 min; ?elf=0 = never)
     ?date=2026-12-25  preview a date (Eastern): the holidays (see HOLS): desk elves Dec 21-24, mice Dec 24 eve-25,
                     Santa's cleanup Dec 26-Jan 3 (try with ?time=13:00); ?mess=0.5 forces the wrapping paper on the floor (0-1);
@@ -2649,6 +2650,158 @@ function drawSanta(s) {
   if (up) blit(SACK_SPR, at[0], at[1]);    // on his back
 }
 
+// ---------------------------------------------------------------- Redash is down: the robots (2026-12-23)
+// The Redash Health Monitor (Apps Script, 24/7) judges three scorecards every 10 min: is Redash running queries, is the
+// replica in sync (weekdays 9-5 ET only, off on its Quiet Days), is the scheduler running. When any of them is red, a
+// small army of robots (grey metal, square-ish, heads on fire) storms in from the hallway and runs around the office
+// in a panic, arms flailing, shouting "REDASH IS DOWN!". They stay until every card is back: then their flames go out
+// (a puff of smoke), their arms drop, and they calmly walk out saying "Redash is back."
+// The status comes from the Redash Health API's public action=tv: just down yes/no (no hostnames, errors or numbers),
+// polled every 2 min; a status we haven't heard for 30 min counts as up. Only the leading screen runs them (they
+// travel in the snapshot). Click one and it panics at you. ?robots=1 sends them in now, ?robots=0 = never.
+const REDASH_TV_URL = 'https://script.google.com/macros/s/AKfycbzCiTwoaCgaVtCIGgr8uUEvKsB1fEIdvNJ4hcwD3yveZJftE5B2FMItKirCM4v0yrRNMQ/exec?action=tv';
+const ROBOT_LINES = ['REDASH IS DOWN!', 'REDASH IS DOWN!', 'REDASH IS DOWN!', 'REDASH IS DOWN!!!', 'EVERYBODY PANIC!', 'THE DASHBOARDS! THE DASHBOARDS!', 'BEEP BOOP! REDASH IS DOWN!', 'HAS ANYONE TRIED TURNING IT OFF AND ON?!'];
+const ROBOT_BACK = ['Redash is back.'];
+const N_ROBOTS = 6;
+const robots = Array.from({ length: N_ROBOTS }, (_, k) => Object.assign(newTurkey_(), { k, dir: 'down' }));
+const redash = { down: false, heard: 0 };   // heard: Date.now() of the last good answer
+function fetchRedash_() {
+  if (params.has('robots')) return Promise.resolve(true);   // forced either way: no need to ask
+  return getJson_(REDASH_TV_URL, 15000).then(j => {
+    if (!j || typeof j.down !== 'boolean') return false;
+    redash.down = j.down; redash.heard = Date.now();
+    return true;
+  });
+}
+const robotsOn_ = () => params.has('robots') ? params.get('robots') === '1' : redash.down && Date.now() - redash.heard < 30 * 60 * 1000;
+const robotRow_ = r => r.k % 2 ? 25 : 26;
+function robotShout_(r, lines) { if (CHAT) say_(r, pick(lines), 2.6, true); }
+function* robotLife(r) {
+  const SPD = 46;   // a panicked trot, faster than anyone else in the office
+  for (;;) {
+    while (!robotsOn_()) { if (r.present) Object.assign(r, { present: false, tx: -1, ty: -1 }); yield 3; }
+    if (TIME < 5 || r.resume) {   // the page opened mid-outage (or took over from another screen): already panicking
+      r.resume = false;
+      const [x, y] = pick(HOL_FLOOR);
+      Object.assign(r, { present: true, calm: false, px: x * C8, py: y * C8, tx: x, ty: y, pose: 'stand', dir: 'down' });
+    } else {
+      yield r.k * rnd(0.7, 1.6);   // they pile in one after another
+      if (!robotsOn_()) continue;
+      const row = robotRow_(r);
+      Object.assign(r, { present: true, calm: false, px: hallX(), py: row * C8, tx: -1, ty: -1, pose: 'walk', dir: 'right' });
+      yield* walkStraight(r, 0, row * C8, SPD);
+      r.tx = 0; r.ty = row;
+      robotShout_(r, ROBOT_LINES);
+    }
+    let nextShout = TIME + rnd(2, 8);
+    while (robotsOn_()) {   // run somewhere, flail on the spot, run somewhere else
+      const near = HOL_FLOOR.filter(([x, y]) => Math.abs(x - r.tx) + Math.abs(y - r.ty) <= 10 && (x !== r.tx || y !== r.ty));
+      const [x, y] = near.length && chance(0.75) ? pick(near) : pick(HOL_FLOOR);
+      if (!(yield* walkTo(r, x, y, SPD * rnd(0.85, 1.15)))) { yield 0.5; continue; }
+      r.pose = 'stand'; r.dir = pick(['down', 'down', 'left', 'right']);
+      const until = TIME + rnd(0.8, 3);
+      while (TIME < until && robotsOn_()) {
+        if (TIME >= nextShout) { robotShout_(r, ROBOT_LINES); nextShout = TIME + rnd(5, 12); }
+        yield 0.2;
+      }
+    }
+    // Redash is back: the flames go out (all at once), arms down, and they calmly walk out one by one
+    if (r.present && r.tx >= 0) {
+      Object.assign(r, { calm: true, calmT: TIME, pose: 'stand', dir: 'down' });   // (one mid-dash finishes the dash first)
+      yield rnd(1.5, 5.5);   // staggered, so each "Redash is back." gets its own bubble
+      if (CHAT) say_(r, ROBOT_BACK[0], 3, true);
+      const row = robotRow_(r);
+      yield* walkTo(r, 0, row, WALK);
+      yield* walkStraight(r, hallX(), row * C8, WALK);
+    }
+    Object.assign(r, { present: false, calm: false, tx: -1, ty: -1 });
+  }
+}
+// The robot: 11 x 14, a boxy head (H metal, h face plate, D shade, E eyes, O mouth wide open), neck n, body B with a
+// panel of alarm lights (L red, l amber), legs K, feet F, arms a. A frames: arms flung up; B frames: arms out.
+const ROBOT_D_A = [
+  'a.........a',
+  'a.HHHHHHH.a',
+  'a.HhhhhhD.a',
+  'a.HEhhhED.a',
+  'a.HhhOhhD.a',
+  'a.HhOOOhD.a',
+  'a.DDDDDDD.a',
+  'aa..nnn..aa',
+  '.aBBBBBBBa.',
+  '..BbLlLbB..',
+  '..BBBBBBB..',
+  '..BBbbbBB..',
+  '...KK.KK...',
+  '...FF.FF...'];
+const ROBOT_D_B = ROBOT_D_A.map((r, j) => j < 7 ? '.' + r.slice(1, 10) + '.' : j === 7 ? '....nnn....' : j === 8 ? 'aaBBBBBBBaa' : j === 9 ? 'a.BbLlLbB.a' : j === 10 ? 'a.BBBBBBB.a' : j === 12 ? '..KK...KK..' : j === 13 ? '..FF...FF..' : r);
+const ROBOT_U_A = ROBOT_D_A.map(r => r.replace(/[EO]/g, 'h').replace(/[Ll]/g, 'B'));   // from behind: no face, no panel
+const ROBOT_U_B = ROBOT_D_B.map(r => r.replace(/[EO]/g, 'h').replace(/[Ll]/g, 'B'));
+const ROBOT_R_A = [
+  '.........a.',
+  '..HHHHHHHa.',
+  '..HhhhhhDa.',
+  '..HhhhhEDa.',
+  '..HhhhhhDa.',
+  '..HhhhhOOa.',
+  '..DDDDDDDa.',
+  '.....nn..a.',
+  '...BBBBBBa.',
+  '...BbbLBB..',
+  '...BBBBBB..',
+  '...BbbbBB..',
+  '....KK.KK..',
+  '....FF.FFF.'];
+const ROBOT_R_B = ROBOT_R_A.map((r, j) => j < 8 ? r.slice(0, 9) + '..' : j === 8 ? '..aBBBBBB..' : j === 9 ? '.a.BbbLBB..' : j === 10 ? 'a..BBBBBB..' : j === 12 ? '...KK...KK.' : j === 13 ? '...FF...FFF' : r);
+const ROBOT_PAL = { H: '#a4aab2', h: '#c4cad2', D: '#70767f', E: '#ffffff', O: '#24242a', n: '#5c6068', B: '#8e949c', b: '#747a83',
+  L: '#ff3a24', l: '#ffc23a', K: '#5c6068', F: '#3e4249', a: '#7c828a' };
+// Calm (Redash is back): arms hanging at its sides, mouth closed to a flat line, legs taking ordinary steps (C and D)
+const robotCalm_ = (rows, side, legs) => rows.map((r, j) => j < 8 ? r.replace(/a/g, '.').replace(j === 4 ? /O/g : /^$/, 'h') : j === 12 || j === 13 ? legs[j] : j > 10 ? r
+  : side ? r.replace(/a/g, '.').slice(0, 5) + 'a' + r.replace(/a/g, '.').slice(6) : '.a' + r.replace(/a/g, '.').slice(2, 9) + 'a.');
+const ROBOT_D_C = robotCalm_(ROBOT_D_A, false, ROBOT_D_A), ROBOT_D_D = robotCalm_(ROBOT_D_A, false, ROBOT_D_B);
+const ROBOT_U_C = robotCalm_(ROBOT_U_A, false, ROBOT_U_A), ROBOT_U_D = robotCalm_(ROBOT_U_A, false, ROBOT_U_B);
+const ROBOT_R_C = robotCalm_(ROBOT_R_A, true, ROBOT_R_A), ROBOT_R_D = robotCalm_(ROBOT_R_A, true, ROBOT_R_B);
+let ROBOT_FRAMES = null;
+function robotFrames_() {
+  if (ROBOT_FRAMES) return ROBOT_FRAMES;
+  const p = ROBOT_PAL;
+  return (ROBOT_FRAMES = { downA: bakeRows(ROBOT_D_A, p), downB: bakeRows(ROBOT_D_B, p), upA: bakeRows(ROBOT_U_A, p), upB: bakeRows(ROBOT_U_B, p),
+    rightA: bakeRows(ROBOT_R_A, p), rightB: bakeRows(ROBOT_R_B, p), leftA: bakeRows(ROBOT_R_A, p, true), leftB: bakeRows(ROBOT_R_B, p, true),
+    downC: bakeRows(ROBOT_D_C, p), downD: bakeRows(ROBOT_D_D, p), upC: bakeRows(ROBOT_U_C, p), upD: bakeRows(ROBOT_U_D, p),
+    rightC: bakeRows(ROBOT_R_C, p), rightD: bakeRows(ROBOT_R_D, p), leftC: bakeRows(ROBOT_R_C, p, true), leftD: bakeRows(ROBOT_R_D, p, true) });
+}
+const FIRE_COLS = ['#fff4b0', '#ffe14a', '#ff9a1a', '#ff5a1a', '#d8281a'];   // the flames, hottest at the head
+function drawRobot(r) {
+  const F = robotFrames_(), X = snap(r.px), Y = snap(r.py), walking = r.pose === 'walk';
+  if (r.calm) {   // Redash is back: no fire, arms down, an ordinary walk; a wisp of smoke for a few seconds
+    if (!CLASSIC) groundShadow_(X + 4, Y + 8, 4);
+    const sx = X - 1, sy = Y + 8 - 14 - (walking ? Math.round(Math.abs(Math.sin(r.walkT * 9))) : 0);
+    blit(F[r.dir + (walking && Math.floor(r.walkT * 6) % 2 ? 'D' : 'C')], sx, sy);
+    const age = TIME - (r.calmT || -99);
+    if (age < 4) for (let k = 0; k < 4; k++) {
+      const t = (age * 1.2 + k * 0.25) % 1, a = 1 - age / 4;
+      P(sx + 3 + k * 1.5 + Math.round(Math.sin(TIME * 3 + k) * 1.5), sy - 1 - t * 10, `rgba(${150 + k * 15},${150 + k * 15},${158 + k * 15},${(a * (1 - t)).toFixed(2)})`);
+    }
+    r.headX = sx + 5; r.headTop = sy; r.box = [sx, sy, 11, 14];
+    return;
+  }
+  const f = walking ? (Math.floor(r.walkT * 9) % 2 ? 'B' : 'A') : (Math.floor(TIME * 7 + r.k * 0.5) % 2 ? 'B' : 'A');   // standing: still flailing
+  const lift = walking ? Math.round(Math.abs(Math.sin(r.walkT * 11)) * 2) : 0;
+  const jit = walking ? 0 : Math.floor(TIME * 14 + r.k) % 2;   // standing: shaking with fear
+  if (!CLASSIC) groundShadow_(X + 4, Y + 8, 4);
+  const sx = X - 1 + jit, sy = Y + 8 - 14 - lift;
+  blit(F[r.dir + f], sx, sy);
+  // the head's on fire: a row of flickering flames along its top, plus an ember drifting up now and then
+  for (let i = 0; i < 7; i++) {
+    const h = 2 + Math.round(4 * Math.abs(Math.sin(TIME * 9 + i * 2.3 + r.k * 2.3))) + (i > 1 && i < 5 ? 2 : 0);   // ragged, tallest in the middle
+    for (let y = 0; y < h; y++) P(sx + 2 + i, sy + 1 - 1 - y, FIRE_COLS[Math.min(4, Math.floor(y * 5 / h))]);
+  }
+  const ey = (TIME * 14 + r.k * 5) % 14;
+  if (ey > 6) P(sx + 5 + Math.round(Math.sin(TIME * 5 + r.k) * 2), sy - ey, ey > 11 ? '#d8281a' : '#ff9a1a');
+  if (r.dir !== 'up' && Math.floor(TIME * 4 + r.k) % 2) P(sx + (r.dir === 'down' ? 5 : 6), sy + 9, '#ffffff');   // the alarm light blinks
+  r.headX = sx + 5; r.headTop = sy - 4; r.box = [sx, sy - 5, 11, 19];
+}
+
 // ---------------------------------------------------------------- food delivery (11:00-14:00, now and then)
 // A courier comes in from the hallway with a bag, hovers around the entrance / closet calling out the drop-off,
 // and someone nearby walks over to take it. ?delivery=1 sends one right away.
@@ -3955,6 +4108,7 @@ function drawSecretArt_() {
   if (hit(santa)) front.push([santa, drawSanta]);
   for (const e of crew) if (hit(e)) front.push([e, drawCrewElf]);
   for (const m of mice) if (hit(m)) front.push([m, drawMouse]);
+  for (const r of robots) if (hit(r)) front.push([r, drawRobot]);
   if (!front.length) return;
   front.sort((a, b) => a[0].py - b[0].py);
   if (!artFix) artFix = canvas(1, 1);
@@ -4592,6 +4746,10 @@ function render() {
   if (santa.present) list.push({ key: santa.py + C8 + 0.5, draw: () => drawSanta(santa) });
   for (const e of crew) if (e.present) list.push({ key: e.py + C8 + (e.pose === 'sit' ? 0.5 : 0.45), draw: () => drawCrewElf(e) });
   for (const m of mice) if (m.present) list.push({ key: m.py + C8 + 0.44, draw: () => drawMouse(m) });
+  for (const r of robots) if (r.present) {
+    list.push({ key: r.py + C8 + 0.46, draw: () => drawRobot(r) });
+    if (!r.calm) lights.push({ x: r.px + 4, y: r.py - 8, r: 18, a: 0.5, c: '#ff7a2a' });   // the burning head lights up the room
+  }
   if (courier.present) list.push({ key: courier.py + C8 + 0.5, draw: () => drawPerson(courier) });
   if (waterGuy.present) list.push({ key: waterGuy.py + C8 + 0.5, draw: () => drawPerson(waterGuy) });
   if (maint.present) list.push({ key: maint.py + C8 + 0.5, draw: () => drawPerson(maint) });
@@ -5019,8 +5177,8 @@ function setRole_(lead, peers) {
     if (TV_SCREEN) setTimeout(() => { if (syncMode === 'follow' && relay.ok) relaySend_({ t: 'tv' }); }, 1500);
   }
 }
-const idxOf_ = w => w === santa ? -9 : crew.includes(w) ? -200 - crew.indexOf(w) : mice.includes(w) ? -300 - mice.indexOf(w) : w === elf ? -8 : w === reindeer ? -7 : w === turkey ? -6 : turkeys.includes(w) ? -100 - turkeys.indexOf(w) : w === courier ? -1 : w === waterGuy ? -2 : w === maint ? -10 : w === janitor ? -5 : dogs.includes(w) ? -3 - dogs.indexOf(w) : workers.indexOf(w);
-const whoAt_ = i => i === -9 ? santa : i <= -300 ? mice[-300 - i] : i <= -200 ? crew[-200 - i] : i === -8 ? elf : i === -7 ? reindeer : i === -6 ? turkey : i <= -100 ? turkeys[-100 - i] : i === -1 ? courier : i === -2 ? waterGuy : i === -10 ? maint : i === -5 ? janitor : i <= -3 ? dogs[-3 - i] : workers[i];
+const idxOf_ = w => robots.includes(w) ? -400 - robots.indexOf(w) : w === santa ? -9 : crew.includes(w) ? -200 - crew.indexOf(w) : mice.includes(w) ? -300 - mice.indexOf(w) : w === elf ? -8 : w === reindeer ? -7 : w === turkey ? -6 : turkeys.includes(w) ? -100 - turkeys.indexOf(w) : w === courier ? -1 : w === waterGuy ? -2 : w === maint ? -10 : w === janitor ? -5 : dogs.includes(w) ? -3 - dogs.indexOf(w) : workers.indexOf(w);
+const whoAt_ = i => i === -9 ? santa : i <= -400 ? robots[-400 - i] : i <= -300 ? mice[-300 - i] : i <= -200 ? crew[-200 - i] : i === -8 ? elf : i === -7 ? reindeer : i === -6 ? turkey : i <= -100 ? turkeys[-100 - i] : i === -1 ? courier : i === -2 ? waterGuy : i === -10 ? maint : i === -5 ? janitor : i <= -3 ? dogs[-3 - i] : workers[i];
 const ent_ = o => [o.present ? 1 : 0, o.hidden ? 1 : 0, Math.round(o.px * 2) / 2, Math.round(o.py * 2) / 2, o.dir, o.pose,
   o.seated && o.sitAt ? SEATS.indexOf(o.sitAt) : -1, o.headset ? 1 : 0, o.bag ? 1 : 0];
 function sendSnap_() {
@@ -5040,6 +5198,7 @@ function sendSnap_() {
     sa: santa.present ? ent_(santa) : null,   // the holidays: Santa, the elves (desk / cleanup), the mice
     cr: crew.map(e => e.present ? [Math.round(e.px * 2) / 2, Math.round(e.py * 2) / 2, e.dir, e.pose, (e.carry ? 1 : 0) + (e.broom ? 2 : 0), e.seat ? SEATS.indexOf(e.seat) : -1] : 0),
     mi: mice.map(m => m.present ? [Math.round(m.px * 2) / 2, Math.round(m.py * 2) / 2, m.dir, m.pose, m.act === 'nibble' ? 2 : m.act === 'sniff' ? 1 : 0] : 0),
+    rb: robots.map(r => r.present ? [Math.round(r.px * 2) / 2, Math.round(r.py * 2) / 2, r.dir, r.pose, r.calm ? 1 : 0] : 0),   // Redash is down
     s: speeches.map(x => [idxOf_(x.w), x.text, Math.round(x.t * 10) / 10, x.life, x.greet ? 1 : 0]),
   });
 }
@@ -5076,7 +5235,7 @@ let okTexts = null, okFeed = null;
 function okText_(t) {   // only lines this page could have said itself, so a forged snapshot can't put words on the TV
   if (!okTexts || okFeed !== feed) {
     okFeed = feed;
-    const all = [].concat(CLICK_LINES, [ANGRY_LINE, WOOF, CFO_LINE], GOBBLE, REINDEER_LINES, ELF_LINES, DESK_ELF_LINES, DANCE_ELF_LINES, WORKSHOP_LINES, POTLUCK_ELF_LINES, CREW_LINES, SANTA_LINES, MOUSE_LINES, GREETINGS.morning, GREETINGS.bye, COURIER_LINES, WATER_LINES, JANITOR_SONGS, JANITOR_WHO, JANITOR_SHRUG);
+    const all = [].concat(CLICK_LINES, [ANGRY_LINE, WOOF, CFO_LINE], GOBBLE, REINDEER_LINES, ELF_LINES, DESK_ELF_LINES, DANCE_ELF_LINES, WORKSHOP_LINES, POTLUCK_ELF_LINES, CREW_LINES, SANTA_LINES, MOUSE_LINES, ROBOT_LINES, ROBOT_BACK, GREETINGS.morning, GREETINGS.bye, COURIER_LINES, WATER_LINES, JANITOR_SONGS, JANITOR_WHO, JANITOR_SHRUG);
     for (const k in ROLES) if (ROLES[k].lines) all.push(...ROLES[k].lines);
     for (const k in ACTIONS) for (const a of ACTIONS[k]) if (a.lines) all.push(...a.lines);
     if (feed) for (const e of feed.feed) if (Array.isArray(e.speech)) all.push(...e.speech);
@@ -5168,6 +5327,14 @@ function applySnap_(m) {
     glideTo_(mo, num_(a[0], -4000, GX * C8), num_(a[1], -64, GY * C8));
     mo.present = true; mo.dir = FACES.includes(a[2]) ? a[2] : 'right'; mo.pose = a[3] === 'walk' ? 'walk' : 'stand'; mo.act = ['', 'sniff', 'nibble'][a[4]] || '';
   });
+  robots.forEach((r, k) => {
+    const a = Array.isArray(m.rb) ? m.rb[k] : null;
+    if (!Array.isArray(a)) { r.present = false; return; }
+    glideTo_(r, num_(a[0], -4000, GX * C8), num_(a[1], -64, GY * C8));
+    r.present = true; r.dir = FACES.includes(a[2]) ? a[2] : 'down'; r.pose = a[3] === 'walk' ? 'walk' : 'stand';
+    if (a[4] && !r.calm) r.calmT = TIME;   // the flames just went out on the leader: smoke here too
+    r.calm = !!a[4];
+  });
   if (Array.isArray(m.k)) {
     janitor.frames = janitor.frames || framesFor_(JANITOR_LOOK);
     applyEnt_(janitor, m.k); janitor.phones = !!m.k[9]; janitor.mopping = !!m.k[10];
@@ -5188,7 +5355,7 @@ function followStep_(dt) {   // glide everyone toward the latest snapshot
     }
     if (o.pose === 'walk') o.walkT += dt;
   };
-  workers.forEach(glide); dogs.forEach(glide); turkeys.forEach(glide); glide(reindeer); glide(elf); crew.forEach(glide); mice.forEach(glide); glide(santa); glide(courier); glide(waterGuy); glide(maint); glide(janitor);
+  workers.forEach(glide); dogs.forEach(glide); turkeys.forEach(glide); glide(reindeer); glide(elf); crew.forEach(glide); mice.forEach(glide); robots.forEach(glide); glide(santa); glide(courier); glide(waterGuy); glide(maint); glide(janitor);
 }
 function seededLook_(uid) {   // a visitor with no look of their own: the same random look on every screen
   const keep = seed; seed = 0; for (const ch of String(uid)) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) | 0;
@@ -5221,6 +5388,7 @@ function takeCharge_() {
   ELF_DESKS.forEach(x => { x.elf = null; });
   mice.forEach(mo => { mo.present = false; mo.glide = null; });
   santa.resume = santa.present; santa.present = false; santa.glide = null;
+  robots.forEach(r => { r.resume = r.present && !r.calm; r.present = false; r.calm = false; r.glide = null; });
   for (const e of BEASTS_()) e.ctl = null;
   for (const k in extraCos) extraCos[k].w = null;
   courier.present = false; courier.glide = null;
@@ -5230,6 +5398,7 @@ function takeCharge_() {
   extraCos.dog0.restart(() => dogLife(dogs[0], dogs[1])); extraCos.dog1.restart(() => dogLife(dogs[1], dogs[0]));
   extraCos.courier.restart(courierLife); extraCos.turkey.restart(turkeyLife); turkeys.forEach((t, k) => { if (k) extraCos['turkey' + k].restart(() => flockLife(t, k)); }); extraCos.water.restart(waterLife); extraCos.maint.restart(maintLife); extraCos.janitor.restart(janitorLife); extraCos.reindeer.restart(reindeerLife); extraCos.elf.restart(elfLife);
   crew.forEach((e, k) => extraCos['crew' + k].restart(() => crewLife(e))); mice.forEach((mo, k) => extraCos['mouse' + k].restart(() => mouseLife(mo))); extraCos.santa.restart(santaLife);
+  robots.forEach((r, k) => extraCos['robot' + k].restart(() => robotLife(r)));
 }
 // Today's real headcount arrived: right after the page opens, just swap who's at their desk (nobody walks in or
 // out because the page started with the weekday guess); later on, people come and go on foot as usual.
@@ -5280,6 +5449,7 @@ turkeys.forEach((t, k) => { if (k) extraCos['turkey' + k] = new Co(() => flockLi
 crew.forEach((e, k) => { extraCos['crew' + k] = new Co(() => crewLife(e)); });   // the holidays: elves, mice, Santa
 mice.forEach((mo, k) => { extraCos['mouse' + k] = new Co(() => mouseLife(mo)); });
 extraCos.santa = new Co(santaLife);
+robots.forEach((r, k) => { extraCos['robot' + k] = new Co(() => robotLife(r)); });   // Redash is down
 const cos = [...workers.map(w => (w.co = new Co(() => life(w), w))), ...Object.values(extraCos)];
 if (!params.has('seed')) seed = (Math.random() * 1e9) | 0;
 if (params.get('dogs') === '1') dogs.forEach(d => { d.follow = true; });   // preview: both poodles come in right away
@@ -5305,7 +5475,7 @@ function personAt_(e) {   // the front-most person under the mouse, or null
   if (reindeer.present && rb && x >= rb[0] && x <= rb[0] + rb[2] && y >= rb[1] && y <= rb[1] + rb[3] && (!best || reindeer.headTop > best.headTop)) best = reindeer;
   const eb = elf.box;
   if (elf.present && eb && x >= eb[0] && x <= eb[0] + eb[2] && y >= eb[1] && y <= eb[1] + eb[3] && (!best || elf.headTop > best.headTop)) best = elf;
-  for (const t of crew.concat(mice)) { const b = t.box; if (t.present && b && x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3] && (!best || t.headTop > best.headTop)) best = t; }
+  for (const t of crew.concat(mice, robots)) { const b = t.box; if (t.present && b && x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3] && (!best || t.headTop > best.headTop)) best = t; }
   for (const t of turkeys) if (t.present && x >= t.headX - 8 && x <= t.headX + 8 && y >= t.headTop - 1 && y <= t.headTop + 14 && (!best || t.headTop > best.headTop)) best = t;
   return best;
 }
@@ -5394,6 +5564,7 @@ function poke_(w) {
   if (w === santa) { say_(w, pick(SANTA_LINES), 3.5, true); return; }
   if (crew.includes(w)) { say_(w, pick(w.broom || w.carry ? CREW_LINES : elfLines_(w)), 3, true); return; }
   if (mice.includes(w)) { say_(w, pick(MOUSE_LINES), 3.5, true); return; }
+  if (robots.includes(w)) { say_(w, w.calm ? ROBOT_BACK[0] : pick(ROBOT_LINES), 2.6, true); return; }
   if (w.angryUntil > TIME) return;   // still cross: clicks do nothing
   w.pokes = (w.pokes || []).filter(t => TIME - t < CLICK_WINDOW);
   if (w.pokes.length >= CLICK_BURST) {
@@ -5419,6 +5590,7 @@ addEventListener('keydown', e => {
   else if (k === 'f') toggleFullscreen_();
 });
 keepFresh_(fetchFeed, 15 * 60 * 1000);   // speech changes every 6 h, the weather every 15 min
+if (params.get('robots') !== '0') keepFresh_(fetchRedash_, 2 * 60 * 1000);   // Redash status (the monitor checks every 10 min)
 // New version published? Every 5 min, ask GitHub Pages for this page's ETag (a HEAD request, nothing downloaded)
 // and reload when it changes, so the TV picks up updates without anyone touching it. Only after a successful
 // check (so the network is up), and never from a local file.
