@@ -294,12 +294,11 @@ function beastFrames(ch) {
     return { rightA: bakeRows(ELF_R_A, p), rightB: bakeRows(ELF_R_B, p), leftA: bakeRows(ELF_R_A, p, true), leftB: bakeRows(ELF_R_B, p, true),
       downA: bakeRows(ELF_D_A, p), downB: bakeRows(ELF_D_B, p), upA: bakeRows(ELF_U_A, p), upB: bakeRows(ELF_U_B, p) };
   }
-  const [R_A, R_B, D_A, D_B, U_A, U_B, pal] = ch.kind === 'reindeer'
-    ? [DEER_R_A, DEER_R_B, DEER_D_A, DEER_D_B, DEER_U_A, DEER_U_B, DEER_PAL] : [TURKEY_R_A, TURKEY_R_B, TURKEY_D_A, TURKEY_D_B, TURKEY_U_A, TURKEY_U_B, TURKEY_PAL];
+  const [R_A, R_B, D_A, D_B, U_A, U_B, pal] = [DEER_R_A, DEER_R_B, DEER_D_A, DEER_D_B, DEER_U_A, DEER_U_B, DEER_PAL];   // the reindeer
   return { rightA: bakeRows(R_A, pal), rightB: bakeRows(R_B, pal), leftA: bakeRows(R_A, pal, true), leftB: bakeRows(R_B, pal, true),
     downA: bakeRows(D_A, pal), downB: bakeRows(D_B, pal), upA: bakeRows(U_A, pal), upB: bakeRows(U_B, pal) };
 }
-const BEAST_SOUND = { dog: 'Woof', turkey: 'Gobble', reindeer: 'Jingle', elf: 'Cheer' };
+const BEAST_SOUND = { dog: 'Woof', reindeer: 'Jingle', elf: 'Cheer' };
 function startAs(uid) {
   uid = String(uid).replace(/\D/g, '').slice(0, 8);
   if (!uid) { $('pickErr').textContent = 'Type a user id (numbers only).'; return; }
@@ -433,7 +432,7 @@ function renderAvatar(t) {
   const g2 = c.getContext('2d'); g2.clearRect(0, 0, W, H); g2.imageSmoothingEnabled = false;
   if (T.open) return;   // in the washroom (trivia): not in the office
   const F = me.frames, walking = me.q.length > 0;
-  if (me.dog || me.beast) {   // the dog (11 x 7 art px) drawn bigger than a person so it fills the stage; the turkey / reindeer to fit
+  if (me.dog || me.beast) {   // the dog (11 x 7 art px) drawn bigger than a person so it fills the stage; the reindeer to fit
     const f = F[me.dir + (walking && Math.floor(me.walkT * (me.beast === 'reindeer' ? 6 : 10)) % 2 ? 'B' : 'A')];
     const a = f.art || 1, fw = f.width / a, fh = f.height / a;
     const S = Math.max(2, Math.floor((me.dog || me.beast === 'dog' ? Math.min(W / 14, H / 16) : Math.min(W / (fw + 4), H / (fh + 7))) / (me.clone ? 2 : 1)));

@@ -73,12 +73,9 @@
     ?hd=0           plain 1x sprites (no HD detail or rims)       ?round=1  rounded (Scale2x) sprite corners
     ?seed=N         seed the randomness                  ?dogs=1    bring the poodles in right away (9:00-16:30)
     ?chat=0         no speech bubbles at all              ?feed=0    don't read the live activity feed
-    ?turkey=1       the Thanksgiving turkey comes in now (November only otherwise; ?turkey=0 = never)
-    ?flock=1        the US Thanksgiving flock of 6-9 turkeys, any day (?flock=0 = not even on Thanksgiving)
     ?xmas=1         the Christmas tree (right of the TV, by the kitchen), any day (December only otherwise; ?xmas=0 = never)
     ?gifts=8        that many presents under the tree, 0-16 (otherwise 1 on Dec 1, growing to 16 by Dec 25)
     ?reindeer=1     the red-nosed Christmas reindeer comes in now (December only otherwise, once an hour; ?reindeer=0 = never)
-    ?maint=1        the building's maintenance man comes in now (otherwise only on MAINT_DAY, 8-6, every 5-10 min; ?maint=0 = never)
     ?robots=1       Redash is down: the panicking robots come in now (otherwise whenever the Redash Health Monitor shows a red card; ?robots=0 = never)
     ?elf=1          an elf brings the big present now (otherwise with the tree, weekdays 9-5, every 5-15 min; ?elf=0 = never)
     ?date=2026-12-25  preview a date (Eastern): the holidays (see HOLS): desk elves Dec 21-24, mice Dec 24 eve-25,
@@ -499,7 +496,6 @@ const ICONS = {
   cup: { r: [10, 0, 30, 29, 28], c: '#8a5530' },
   bulb: { r: [14, 17, 17, 14, 4], c: '#e8a020' },
   food: { r: [0, 14, 31, 31, 14], c: '#e8a020' },
-  candy: { r: [17, 27, 31, 27, 17], c: '#ec6a1f' },
   zzz: { r: [30, 2, 4, 8, 30], c: '#5b6a95' },
 };
 const CALL_ICONS = [['dots', 6], ['dollar', 2], ['check', 2], ['question', 2], ['excl', 1], ['smile', 2], ['chart', 1]];
@@ -534,40 +530,8 @@ const SIT_UP_A = [
 ];
 const SIT_UP_B = SIT_UP_A.map((r, j) => j === 5 ? '.hhhhhhhhhhs' : r);
 
-// Halloween costumes baked into the character map (m.costume): a few pixels moved per view. 'v' = the costume's
-// accent colour (m.accent), 'o' = a dark carved / painted line.
-const COSTUME_MODS = {
-  pumpkin(s, view, at) {   // round orange head with ridges, a stem, and a carved grin
-    s(0, 5, 'v'); s(0, 6, 'v');
-    if (view === 'right') { for (const j of [1, 2, 3]) { s(j, 5, 'S'); s(j, 8, 'S'); } for (const i of [8, 9, 10]) s(7, i, 'o'); }
-    else { for (const j of [1, 2, 3]) { s(j, 4, 'S'); s(j, 7, 'S'); } if (view === 'down') for (const i of [3, 4, 6, 7, 8]) s(7, i, 'o'); }
-  },
-  skeleton(s, view, at) {   // ribs on a black suit, a spine from behind, a toothy grin
-    if (view === 'up') { for (const j of [9, 10, 11, 12]) s(j, 5, 'v'); for (const j of [10, 12]) for (const i of [3, 4, 7, 8]) s(j, i, 'v'); return; }
-    for (const j of [10, 12]) for (let i = 3; i <= 8; i++) if ('tT'.includes(at(j, i))) s(j, i, 'v');
-    for (const j of [14, 15]) for (let i = 0; i < 12; i++) if (at(j, i) === 'p') { s(j, i, 'v'); break; }   // shin bones
-    if (view === 'down') { s(7, 4, 'o'); s(7, 6, 'o'); s(7, 7, 'o'); }
-  },
-  mummy(s, view, at) {   // bandage wraps round the head, body and legs
-    for (const j of [2, 4, 10, 12, 14]) for (let i = 0; i < 12; i++) if ('hstTp'.includes(at(j, i))) s(j, i, 'v');
-  },
-  luigi(s, view, at) {   // a dark moustache, and the blue overalls' bib and straps over the green shirt
-    const ov = (j, i) => { if ('tT'.includes(at(j, i))) s(j, i, 'p'); };
-    if (view === 'down') { for (let i = 3; i <= 8; i++) s(7, i, 'o'); for (const j of [9, 10]) { ov(j, 4); ov(j, 7); } for (const j of [11, 12]) for (let i = 4; i <= 7; i++) ov(j, i); }
-    else if (view === 'up') for (const j of [9, 10, 11, 12]) { ov(j, 4); ov(j, 7); }
-    else { s(7, 9, 'o'); s(7, 10, 'o'); s(7, 11, 'o'); for (const j of [9, 10, 11, 12]) ov(j, 6); }
-  },
-  luffy(s, view, at) {   // open red vest (bare chest down the middle), shorts with bare shins, the scar under his eye
-    if (view === 'down') { for (const j of [9, 10, 11, 12]) for (const i of [5, 6]) if ('tT'.includes(at(j, i))) s(j, i, 's'); s(7, 8, 'o'); }
-    for (const j of [15]) for (let i = 0; i < 12; i++) if (at(j, i) === 'p') s(j, i, 's');
-  },
-  stripes(s, view, at) {   // a striped shirt (the pirate)
-    for (const j of [10, 12]) for (let i = 0; i < 12; i++) if ('tT'.includes(at(j, i))) s(j, i, 'v');
-  },
-};
 function hairMods(r, view, m) {
   const s = (j, i, c) => { if (r[j] && i >= 0 && i < r[j].length) r[j][i] = c; };
-  if (m.costume && COSTUME_MODS[m.costume]) COSTUME_MODS[m.costume](s, view, (j, i) => r[j] && r[j][i]);
   if (m.style === 'bun') { if (view === 'right') { s(0, 3, 'h'); s(0, 4, 'h'); } else { s(0, 5, 'h'); s(0, 6, 'h'); } }
   if (m.style === 'spiky') { s(0, 3, 'h'); s(0, 6, 'h'); s(0, 8, 'h'); }
   if (m.hat && m.santa) { /* Santa hat: drawn last, see below */ }
@@ -660,16 +624,14 @@ function buildMod(rows, m, row, front) {
   return rows;
 }
 function buildFrames(m) {
-  const sk = m.skinCol || SKINS[m.skin];   // skinCol: a costume's face paint / mask
+  const sk = SKINS[m.skin];
   const pal = { h: m.hair, d: mixC(m.hair, '#ffffff', 0.22), s: sk[0], S: sk[1], e: '#1f1820', t: m.shirt, T: shade(m.shirt, 0.78), p: m.pants, k: m.shoes || '#2a2238', c: m.hat || m.hair, n: shade(m.hat || m.hair, 0.78), f: '#f7f2e8', g: '#8a91a3' };
-  if (m.costume) Object.assign(pal, { v: m.accent || m.shirt, o: '#3a1a10' });
   const mod = (base, view) => { const r = base.map(s => s.split('')); hairMods(r, view, m); return r.map(a => a.join('')); };
   const legs = (rows, l) => rows.slice(0, 13).concat(l);
   const down = mod(DOWN, 'down'), up = mod(UP, 'up'), right = mod(RIGHT, 'right');
   const F = {}, hd = ART >= 2;
   if (hd) Object.assign(pal, { W: '#fdfcf6', H: shade(m.hair, 0.7), L: mixC(m.hair, '#ffffff', 0.28), C: mixC(m.shirt, '#ffffff', 0.4),
     m: mixC(sk[1], '#a8505a', 0.35), M: shade(m.hair, 0.85), B: shade(m.pants, 0.6), G: '#d8b24a', K: '#5a5470' });
-  if (hd && m.costume) Object.assign(pal, { G: pal.B, K: shade(pal.k, 1.2) });   // no gold belt buckle on a costume
   // stand/walk frames stretch at the hips (row 13), seated frames at the chest (row 9)
   const b = (k, rows, flip, row = 13, front = true) => {
     const r = buildMod(rows, m, row, front);
@@ -828,7 +790,6 @@ const SPOTS = {
   sink: { dur: [4, 6], spots: [{ x: 28, y: 24, face: 'left' }, { x: 28, y: 25, face: 'left' }] },
   wc: { dur: [25, 50], hide: true, spots: [{ x: 21, y: 20, face: 'down', door: 21 }] },
   island: { dur: [15, 30], icon: 'cup', spots: [{ x: 30, y: 22, face: 'right' }, { x: 33, y: 22, face: 'left' }] },
-  snack: { dur: [6, 14], icon: 'candy', spots: [{ x: 30, y: 23, face: 'right' }, { x: 33, y: 23, face: 'left' }, { x: 30, y: 24, face: 'right' }, { x: 33, y: 24, face: 'left' }] },   // Halloween candy on the island
 };
 const ACTS = [['type', 44], ['call', 22], ['walkcall', 4], ['chat', 5], ['meeting', 2], ['coffee', 6], ['water', 3], ['fridge', 2], ['sink', 2], ['wc', 3], ['island', 3]];
 const spotUser = (k, i) => SPOTS[k].spots[i] && SPOTS[k].spots[i].using;
@@ -881,9 +842,9 @@ class Co {
 // (or is stepping into it) they wait; after a moment they route around; if there's no way around (two people face
 // to face in a narrow gap) they squeeze past after a few seconds, so nobody is ever stuck. Dogs slip past
 // people.
-const isPerson_ = e => e === courier || e === waterGuy || e === janitor || e === maint || (e.home && !dogs.includes(e));
+const isPerson_ = e => e === courier || e === waterGuy || e === janitor || (e.home && !dogs.includes(e));
 function personIn_(x, y, me) {   // someone else standing in, or stepping into, cell (x, y)
-  for (const o of workers.concat(courier, waterGuy, janitor, maint)) {
+  for (const o of workers.concat(courier, waterGuy, janitor)) {
     if (o === me || !o.present || o.hidden || o.seated) continue;
     if ((o.tx === x && o.ty === y) || (o.pose === 'walk' && o.nx === x && o.ny === y)) return o;   // a stale mark from an interrupted step doesn't count
   }
@@ -891,7 +852,7 @@ function personIn_(x, y, me) {   // someone else standing in, or stepping into, 
 }
 function peopleCells_(me) {   // cells taken by other people standing around, to route around
   const set = new Set();
-  for (const o of workers.concat(courier, waterGuy, janitor, maint)) {
+  for (const o of workers.concat(courier, waterGuy, janitor)) {
     if (o === me || !o.present || o.hidden || o.seated || o.tx < 0) continue;
     set.add(idx(o.tx, o.ty)); if (o.pose === 'walk' && o.nx != null) set.add(idx(o.nx, o.ny));
   }
@@ -1020,7 +981,7 @@ const ACTIONS = {
 };
 // Characters with no user id (2026-11-27): anyone can take them over from gm-user.html by pointing the camera at
 // the TV. Each gets a character id (never typed, never shown) so the relay and the office drive them like anyone:
-// 80000NN = the desk deskSeats[NN] when it has no user id, 8000099 = HR, 8100001 = the reindeer, 81001NN = turkeys[NN],
+// 80000NN = the desk deskSeats[NN] when it has no user id, 8000099 = HR, 8100001 = the reindeer,
 // 81002NN = the poodles. The phone shows the name: from the feed when it has one (the poodles' real names are
 // there, under these ids), else the name here; desks are role + seat number. Looks can't be changed. Real people's names (anyone with a user id) are never in this file: gm-user.html
 // gets them from the feed (the sheet's Office Folks tab, 2026-11-29).
@@ -1034,7 +995,6 @@ deskSeats.forEach((st, i) => {
 });
 CHARS['8000099'] = { kind: 'person', code: 'hr', name: CHAR_NAMES.hr };
 CHARS['8100001'] = { kind: 'reindeer', name: 'Reindeer' };
-for (let k = 0; k < 12; k++) CHARS['81001' + String(k).padStart(2, '0')] = { kind: 'turkey', k, name: k ? 'Turkey #' + (k + 1) : 'Turkey' };
 CHARS['8100200'] = { kind: 'dog', k: 0, name: 'White poodle', coat: ['#f6f4ee', '#d4d0c6'] };      // the white poodle
 CHARS['8100201'] = { kind: 'dog', k: 1, name: 'Brown poodle', coat: ['#8a5a32', '#6b4126'] };   // the brown one
 CHARS['8100300'] = { kind: 'janitor', name: 'the janitor', look: { hair: '#9aa4b0', skin: 2, shirt: '#4f6d8f', pants: '#3a3f55', style: 'short', beard: true } };   // the night janitor
@@ -1151,14 +1111,8 @@ const lunchTime = w => world.hour >= w.lunch && world.hour < w.lunch + w.lunchLe
 // lowest after 2 pm, posted until that laptop's owner leaves) winds the day down: see windDown_.
 // Vacations (Eastern dates, from and back are 'y-m-d'): those roles stay home from `from` until the day before `back`.
 const AWAY = [{ roles: ['ceo', 'coo', 'cfo'], from: '2026-10-13', back: '2026-10-27' }];   // execs on vacation (2026-10-13)
-// Office closed: US Thanksgiving (the fourth Thursday of November). Nobody comes in unless the live headcount sees
-// someone (2026-11-26); the turkey flock has the place (see FLOCK_DAY).
-// Also closed over the holidays (HOLS.closed): then nobody comes in at all, whatever the live headcount says.
-function thanksgivingDay_(key) {
-  const [y, m, d] = key.split('-').map(Number);
-  return m === 11 && d >= 22 && d <= 28 && new Date(y, 10, d).getDay() === 4;
-}
-const closedDay_ = key => thanksgivingDay_(key) || inRange_(key, HOLS.closed);
+// Office closed over the holidays (HOLS.closed): nobody comes in at all, whatever the live headcount says.
+const closedDay_ = key => inRange_(key, HOLS.closed);
 // People on vacation, by user id (Eastern dates, back = the day they're back): never picked by the headcount
 const AWAY_IDS = [{ ids: ['2629', '2425', '2342'], from: '2026-12-22', back: '2027-1-4' }];   // already off for the holidays (2026-12-21)
 const awayId_ = (uid, key) => AWAY_IDS.some(a => a.ids.includes(String(uid).replace(/c\d+$/, '')) && dayNum_(key) >= dayNum_(a.from) && dayNum_(key) < dayNum_(a.back));
@@ -1347,7 +1301,7 @@ pickRoster();
 // Company townhalls (Eastern time). Everyone stays at their desk or chair, turned to face the left wall; the CEO, COO
 // and CFO stand by the left wall desk (emptied, like the small offices: those people sit elsewhere or stand) facing them. No speech bubbles, no meetings or deliveries, nobody leaves early;
 // people just stand and watch, shifting a little now and then. ?townhall=1 shows one now.
-const TOWNHALLS = [{ day: '2026-10-8', from: 15.5, to: 17 }, { day: '2026-11-19', from: 15.5, to: 17 }];
+const TOWNHALLS = [];   // { day: 'y-m-d', from: 15.5, to: 17 } (Eastern hours); the last were Oct 8 and Nov 19, 2026
 const TOWNHALL_PARAM = params.get('townhall') === '1';
 function townhallNow_() {
   if (TOWNHALL_PARAM) return true;
@@ -1521,7 +1475,6 @@ function* leave(w) {
 function* activity(w) {
   if (w.floater && w.home.owner && w.home.owner !== w && w.home.owner.present) { yield* reseat(w); return; }   // the owner's back
   if (w.prefers && w.home !== w.prefers && deskFree_(w.prefers, w) && (w.prefers !== w.prefers0 || chance(0.3))) { yield* reseat(w); return; }   // his favourite desk is free again (or it's his for the day, see SEAT_DAYS: right away)
-  if (HALLOWEEN && w.acts !== DESKBOUND ? chance(0.15) : HALLOWEEN && chance(0.04)) { yield* visit(w, 'snack'); return; }   // the candy pile on the island
   if (potluckNow_() && SPOTS.potluck.spots.length && chance(w.acts !== DESKBOUND ? 0.2 : 0.06)) { yield* potluckEat_(w); return; }   // the potluck table
   const a = weighted(w.acts);
   if (a === 'reseat') { yield* reseat(w); return; }
@@ -1797,139 +1750,8 @@ function drawDog(d) {
   d.headX = sx + 5; d.headTop = sy + 2;
 }
 
-// ---------------------------------------------------------------- the Thanksgiving turkey (November only, Eastern time)
-// A big live turkey (nearly as tall as a person, much bigger than the poodles) struts in from the hallway once every
-// half hour, at a random time in it, wanders around the office gobbling now and then, and leaves. Any hour of the day.
-// Click it and it gobbles. ?turkey=1 sends one in right away (any month), ?turkey=0 turns it off.
-// @shared-begin: gm-user.html loads the code between these markers (people + office layout), keep it page-agnostic
-// F fan, r fan stripe, f fan tips, B body, b body shade, w wing, H head, e eye, y beak, R wattle, L legs
-const TURKEY_R_A = [
-  '.ffff.........',
-  'fFFFFf....HH..',
-  'fFrrFFf..HHeHy',
-  'fFrFrFFf..HHH.',
-  'fFrFrFrF..RH..',
-  'fFrFrFBBB.RH..',
-  'fFrFrBBwwBBH..',
-  'fFrFBBwwwwBBB.',
-  '.fFFBBBwwwBBB.',
-  '..ffbBBBBBBBb.',
-  '....bbBBBBBb..',
-  '......bbbbb...',
-  '......L...L...',
-  '......LL..LL..'];
-const TURKEY_R_B = TURKEY_R_A.map((r, j) => j === 12 ? '.......L.L....' : j === 13 ? '.......LL.LL..' : r);
-const TURKEY_D_A = [
-  '...ffffffff...',
-  '.ffFrFrrFrFff.',
-  'fFrFrFrrFrFrFf',
-  'fFrFrHHHHrFrFf',
-  'fFrFreHHerFrFf',
-  'fFrFrHyyHrFrFf',
-  'fFrFBBRRBBFrFf',
-  '.fFBBwRRwBBFf.',
-  '..fBBwBBwBBf..',
-  '...BBBBBBBB...',
-  '...bBBBBBBb...',
-  '....bbbbbb....',
-  '.....L..L.....',
-  '....LL..LL....'];
-const TURKEY_D_B = TURKEY_D_A.map((r, j) => j === 12 ? '.....L..L.....' : j === 13 ? '....LL...L....' : r);
-const TURKEY_U_A = TURKEY_D_A.map((r, j) => j >= 3 && j <= 5 ? 'fFrFrFrrFrFrFf' : j === 6 ? 'fFrFBBBBBBFrFf' : j === 7 ? '.fFBBBBBBBBFf.' : j === 8 ? '..fBBBBBBBBf..' : r);
-const TURKEY_U_B = TURKEY_U_A.map((r, j) => j === 13 ? '....LL...L....' : r);
-const TURKEY_PAL = { F: '#6b3f22', r: '#b0602e', f: '#e2c48e', B: '#7a4a2a', b: '#5a341c', w: '#a0703e', H: '#a9bccb', e: '#1a1214', y: '#e8b33a', R: '#d23a2e', L: '#d98a3a' };
-const GOBBLE = ['Gobble gobble!', 'Gobble!', 'Gobble gobble gobble!'];
-// @shared-end
-const TURKEY_ON = params.has('turkey') ? params.get('turkey') !== '0' : zoneDay_().key.split('-')[1] === '11';
-let turkeyPending = params.get('turkey') === '1';
-const newTurkey_ = () => ({ present: false, hidden: false, px: 0, py: 0, tx: -1, ty: -1, dir: 'right', walkT: 0, pose: 'stand', bubble: null, headX: 0, headTop: 0 });
-const turkey = newTurkey_();
-// US Thanksgiving (the fourth Thursday of November, Eastern): the office is empty, so a flock of 6-9 turkeys has it all
-// day instead of one every half hour. Already inside when the page opens, wandering and gobbling; they leave at midnight.
-// The number is picked from the date, so every screen agrees. ?flock=1 previews it any day, ?flock=0 / ?turkey=0 turn it off.
-const thanksgiving_ = () => {
-  if (params.get('turkey') === '0' || params.get('flock') === '0') return false;
-  if (params.get('flock') === '1') return true;
-  return thanksgivingDay_(zoneDay_().key);
-};
-const FLOCK_DAY = thanksgiving_();
-const turkeys = [turkey];
-if (FLOCK_DAY) {
-  let h = 0; for (const ch of zoneDay_().key) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
-  for (let k = 1, n = 6 + ((h >>> 0) % 4); k < n; k++) turkeys.push(newTurkey_());
-}
-let TURKEY_FRAMES = null;
-function turkeyFrames_() {
-  if (TURKEY_FRAMES) return TURKEY_FRAMES;
-  const p = TURKEY_PAL, F = {};
-  F.rightA = bakeRows(TURKEY_R_A, p); F.rightB = bakeRows(TURKEY_R_B, p); F.leftA = bakeRows(TURKEY_R_A, p, true); F.leftB = bakeRows(TURKEY_R_B, p, true);
-  F.downA = bakeRows(TURKEY_D_A, p); F.downB = bakeRows(TURKEY_D_B, p); F.upA = bakeRows(TURKEY_U_A, p); F.upB = bakeRows(TURKEY_U_B, p);
-  return (TURKEY_FRAMES = F);
-}
-function* flockLife(t, k) {   // Thanksgiving: one of the flock, in the office all day
-  turkeyFrames_();
-  const row = k % 2 ? 25 : 26, SPD = 20;
-  if (k === 0 || chance(0.5)) {   // already in: somewhere on the floor
-    const [x, y] = pick(FLOOR);
-    Object.assign(t, { present: true, px: x * C8, py: y * C8, tx: x, ty: y, pose: 'stand', dir: pick(['left', 'right', 'down']) });
-    yield rnd(0, 6);
-  } else {   // or just arriving: struts in from the hallway, a few seconds apart
-    yield rnd(1, 4) + k * rnd(2, 6);
-    Object.assign(t, { present: true, px: hallX(), py: row * C8, tx: -1, ty: -1, pose: 'walk' });
-    yield* walkStraight(t, 0, row * C8, SPD);
-    t.tx = 0; t.ty = row;
-  }
-  while (thanksgiving_()) {
-    const [x, y] = pick(FLOOR);
-    yield* walkTo(t, x, y, SPD);
-    t.pose = 'stand';
-    yield rnd(3, 14);
-    if (chance(0.25)) say_(t, pick(GOBBLE), 2.5, true);
-  }
-  yield* walkTo(t, 0, row, SPD);   // midnight: out they go
-  yield* walkStraight(t, hallX(), row * C8, SPD);
-  t.present = false; t.tx = -1; t.ty = -1;
-}
-function* turkeyLife() {
-  if (FLOCK_DAY) { yield* flockLife(turkey, 0); return; }
-  if (!TURKEY_ON) return;
-  let block = Math.floor(world.hour * 2), at = block / 2 + rnd(0, 20) / 60;   // a random moment in the first 20 min of each half hour (so it's out before the next)
-  if (at < world.hour) at = 99;   // opened after this half hour's moment: wait for the next half hour
-  for (;;) {
-    yield () => turkeyPending || world.hour >= at || Math.floor(world.hour * 2) !== block;
-    if (turkeyPending || world.hour >= at) {
-      turkeyPending = false;
-      if (!townhallNow_()) yield* turkeyVisit();
-      at = 99;   // done for this half hour
-    } else { block = Math.floor(world.hour * 2); at = block / 2 + rnd(0, 20) / 60; }
-  }
-}
-function* turkeyVisit() {
-  turkeyFrames_();
-  const row = chance(0.5) ? 25 : 26, SPD = 20;   // a slow, proud strut
-  Object.assign(turkey, { present: true, px: hallX(), py: row * C8, tx: -1, ty: -1, pose: 'walk' });
-  yield* walkStraight(turkey, 0, row * C8, SPD);
-  turkey.tx = 0; turkey.ty = row;
-  if (chance(0.7)) say_(turkey, pick(GOBBLE), 2.5, true);
-  const end = TIME + rnd(150, 300);
-  while (TIME < end) {
-    const [x, y] = pick(FLOOR);
-    yield* walkTo(turkey, x, y, SPD);
-    turkey.pose = 'stand';
-    yield rnd(2, 8);
-    if (chance(0.35)) say_(turkey, pick(GOBBLE), 2.5, true);
-  }
-  yield* walkTo(turkey, 0, row, SPD);
-  yield* walkStraight(turkey, hallX(), row * C8, SPD);
-  turkey.present = false; turkey.tx = -1; turkey.ty = -1;
-}
-function drawTurkey(t) {
-  const F = turkeyFrames_(), X = snap(t.px), Y = snap(t.py), f = t.pose === 'walk' && Math.floor(t.walkT * 6) % 2 ? 'B' : 'A';
-  if (!CLASSIC) groundShadow_(X + 4, Y + 8, 6);
-  const sx = X - 3, sy = Y - 6;   // 14 x 14, feet on the cell's bottom edge like everyone else
-  blit(F[t.dir + f], sx, sy);
-  t.headX = t.dir === 'right' ? sx + 11 : t.dir === 'left' ? sx + 2 : sx + 7; t.headTop = sy + 1;
-}
+// a bare critter (an animal, an elf, a robot): where it is, which way it faces, its speech anchor
+const newCritter_ = () => ({ present: false, hidden: false, px: 0, py: 0, tx: -1, ty: -1, dir: 'right', walkT: 0, pose: 'stand', bubble: null, headX: 0, headTop: 0 });
 
 // ---------------------------------------------------------------- the Christmas reindeer (December only, Eastern time)
 // A reindeer with a glowing red nose (bigger than a person: 24 x 23 with the antlers) wanders in from the hallway once
@@ -1996,7 +1818,7 @@ const REINDEER_LINES = ['Jingle jingle!', 'Merry Christmas!', 'Snort!', 'Happy h
 // @shared-end
 const REINDEER_ON = params.has('reindeer') ? params.get('reindeer') !== '0' : xmasSeason_(zoneDay_().key);   // December, and through the holiday closure (to Jan 3)
 let reindeerPending = params.get('reindeer') === '1';
-const reindeer = newTurkey_();   // same bits as a turkey: where it is, which way it faces, its speech anchor
+const reindeer = newCritter_();
 let DEER_FRAMES = null;
 function reindeerFrames_() {
   if (DEER_FRAMES) return DEER_FRAMES;
@@ -2112,7 +1934,7 @@ const ELF_DROP_LINES = ['Special delivery!', 'Do not open until Christmas!', 'Ho
 const ELF_POP_LINES = ['Surprise!', 'Ta-da!', 'Merry Christmas!', "Phew, it was stuffy in there!", 'Ho ho ho!'];
 const ELF_LINES = ELF_DROP_LINES.concat(ELF_POP_LINES, ['Back to the workshop!', 'Have you been good this year?']);
 let elfPending = params.get('elf') === '1';
-const elf = newTurkey_();   // same bits as a turkey: where it is, which way it faces, its speech anchor
+const elf = newCritter_();
 elf.carry = false; elf.hop = -9;
 const bigGift = { on: false, shake: 0, burstAt: -9 };   // the present by the tree: shake 0 / 0.5 / 0.7 / 1, burstAt = TIME it burst (paper flies ~1.3 s)
 // beside the presents right of the tree (its cells are 27-28, the presents 29), above the island; the elf on the cell to its right
@@ -2259,8 +2081,8 @@ function miceOn_(k) {
   const key = zoneDay().key;
   return dn_(key) === dn_(HOLS.miceDay) || (dn_(key) === dn_(HOLS.miceFrom[0]) && world.hour >= HOLS.miceFrom[1]);
 }
-const crew = [0, 1, 2, 3].map(k => Object.assign(newTurkey_(), { k, carry: false, broom: false, seat: null }));
-const mice = [0, 1, 2, 3].map(k => Object.assign(newTurkey_(), { k, act: '', hd: k % 2 ? 'left' : 'right' }));
+const crew = [0, 1, 2, 3].map(k => Object.assign(newCritter_(), { k, carry: false, broom: false, seat: null }));
+const mice = [0, 1, 2, 3].map(k => Object.assign(newCritter_(), { k, act: '', hd: k % 2 ? 'left' : 'right' }));
 const SANTA_LOOK = CHARS['8100500'].look;
 const santa = { role: 'santa', talk: 1, present: false, hidden: false, seated: false, headset: false, bag: false,
   px: 0, py: 0, tx: -1, ty: -1, dir: 'right', walkT: 0, pose: 'stand', bubble: null, headX: 0, headTop: 0, v: {}, frames: null, look: SANTA_LOOK };
@@ -2663,7 +2485,7 @@ const REDASH_TV_URL = 'https://script.google.com/macros/s/AKfycbzCiTwoaCgaVtCIGg
 const ROBOT_LINES = ['REDASH IS DOWN!', 'REDASH IS DOWN!', 'REDASH IS DOWN!', 'REDASH IS DOWN!!!', 'EVERYBODY PANIC!', 'THE DASHBOARDS! THE DASHBOARDS!', 'BEEP BOOP! REDASH IS DOWN!', 'HAS ANYONE TRIED TURNING IT OFF AND ON?!'];
 const ROBOT_BACK = ['Redash is back.'];
 const N_ROBOTS = 6;
-const robots = Array.from({ length: N_ROBOTS }, (_, k) => Object.assign(newTurkey_(), { k, dir: 'down' }));
+const robots = Array.from({ length: N_ROBOTS }, (_, k) => Object.assign(newCritter_(), { k, dir: 'down' }));
 const redash = { down: false, heard: 0 };   // heard: Date.now() of the last good answer
 function fetchRedash_() {
   if (params.has('robots')) return Promise.resolve(true);   // forced either way: no need to ask
@@ -2916,64 +2738,6 @@ function* waterVisit() {
   yield* walkStraight(waterGuy, hallX(), out * C8);
   waterGuy.present = false;
 }
-// ---------------------------------------------------------------- the building's maintenance man (weekdays, office hours)
-// Tall, bald, tanned, all in black. Only on MAINT_DAY (8 am-6 pm), he keeps dropping by: every 5-10 minutes he walks in from the hallway and potters around the front of
-// the office for a couple of minutes: the entrance, in front of the office TV, the kitchen. He sings to himself the whole
-// time (just music notes floating up, no words), stops for a moment here and there, then heads back out. Click him
-// and he hums at you (a note bubble). ?maint=1 sends him in now, ?maint=0 = never. (2026-12-22)
-const MAINT_DAY = '2026-12-22';   // just this one day (any day with ?maint=1)
-const MAINT_LOOK = { hair: '#d39c6e', skin: 2, shirt: '#24242a', pants: '#18181c', style: 'short', build: 'tall' };   // bald: the scalp a shade lighter than his (tanned) skin
-const MAINT_FLOOR = FLOOR.filter(([x, y]) => x >= 7 && x <= 34 && y >= 19);   // entrance, in front of the TV, the kitchen
-const maint = { role: 'maint', talk: 0, present: false, hidden: false, seated: false, headset: false, bag: false, singing: false,
-  px: 0, py: 0, tx: -1, ty: -1, dir: 'right', walkT: 0, pose: 'stand', bubble: null, headX: 0, headTop: 0, v: {}, frames: null };
-let maintPending = params.get('maint') === '1';
-function* maintLife() {
-  if (params.get('maint') === '0') return;
-  if (!maintPending) yield rnd(5, 30);
-  for (;;) {
-    const h = world.hour, today = dn_(zoneDay().key) === dn_(MAINT_DAY) || params.get('maint') === '1';
-    if (!townhallNow_() && (maintPending || (today && h >= 8 && h < 18))) {
-      maintPending = false;
-      yield* maintVisit();
-    }
-    const until = TIME + rnd(300, 600); yield () => maintPending || TIME >= until;   // back in 5-10 min
-  }
-}
-function* maintVisit() {
-  const M = maint, row = chance(0.5) ? 25 : 26;
-  Object.assign(M, { frames: M.frames || framesFor_(MAINT_LOOK), look: MAINT_LOOK, present: true, hidden: false, singing: true, px: hallX(), py: row * C8, tx: -1, ty: -1, pose: 'walk' });
-  yield* walkStraight(M, 0, row * C8);
-  M.tx = 0; M.ty = row;
-  const end = TIME + rnd(90, 180);   // 1.5-3 minutes
-  let songEnd = TIME + rnd(15, 40);
-  while (TIME < end && !townhallNow_()) {
-    const near = MAINT_FLOOR.filter(([x, y]) => Math.abs(x - M.tx) + Math.abs(y - M.ty) <= 8 && (x !== M.tx || y !== M.ty));
-    const [x, y] = near.length && !chance(0.2) ? pick(near) : pick(MAINT_FLOOR);
-    yield* walkTo(M, x, y, 18);
-    M.pose = 'stand';
-    if (chance(0.4)) M.dir = pick(FACES);   // looks around (at the TV, the kitchen, the ceiling)
-    yield rnd(3, 9);
-    if (TIME >= songEnd) {   // between songs: a short breather, then the next one
-      M.singing = !M.singing;
-      songEnd = TIME + (M.singing ? rnd(15, 40) : rnd(4, 10));
-    }
-  }
-  M.singing = true;   // humming his way out
-  const out = chance(0.5) ? 25 : 26;
-  yield* walkTo(M, 0, out, 18);
-  yield* walkStraight(M, hallX(), out * C8, 18);
-  M.present = false; M.singing = false;
-}
-const NOTE_PIX = ['.XX', '.X.', '.X.', 'XX.', 'XX.'];   // a little eighth note
-const NOTE_COLS = ['#8b5cf6', '#2f9a8a', '#d9453b'];
-function drawSingNotes_(w) {   // notes drift up off his head, swaying, a new one every ~0.6 s
-  for (let k = 0; k < 3; k++) {
-    const ph = (TIME / 1.8 + k / 3) % 1, n = Math.floor(TIME / 1.8 + k / 3);
-    const x = Math.round(w.headX + (n % 2 ? 3 : -6) + Math.sin(ph * 6.3 + k) * 1.5), y = Math.round(w.headTop - 3 - ph * 12);
-    const c = NOTE_COLS[(n + k) % 3];
-    NOTE_PIX.forEach((r, j) => { for (let i = 0; i < 3; i++) if (r[i] === 'X') P(x + i, y + j, c); });
-  }
-}
 // a one-off line (courier, deliveries); force = replace what this person is saying right now
 function sayLine_(w, text, force) {
   if (!CHAT || w.hidden) return;
@@ -3091,55 +2855,6 @@ function drawWet_() {
   }
 }
 
-// ---------------------------------------------------------------- Halloween (October 20-31, Eastern time)
-// Most of the team comes in costume (the same one all season, picked from their id, so every screen agrees), a few
-// pumpkins sit around the office (jack-o'-lanterns light up after dark), and at night ghosts drift past the windows
-// and around the parking lot. ?halloween=1 previews it any day, ?halloween=0 turns it off. Worked out when the page
-// opens (the 3 am restart picks up the new day).
-const HALLOWEEN = (() => {
-  if (params.has('halloween')) return params.get('halloween') !== '0';
-  const [, mo, d] = zoneDay_().key.split('-').map(Number);
-  return mo === 10 && d >= 20 && d <= 31;
-})();
-const SEASON = zoneDay_().key.split('-')[0];
-const strHash_ = str => { let h = 2166136261; for (const ch of String(str)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
-const NO_EXTRAS = { beard: false, goatee: false, moustache: false, glasses: false, hat: null, style: 'short' };
-// look: changes to their look; mods: COSTUME_MODS pixels; top: drawn over the sprite (hats, ears, horns, collar)
-const COSTUMES = {
-  scarecrow: { look: { shirt: '#b85c38', pants: '#3b5a96', hat: null, accent: '#e9c46a' }, mods: 'stripes', top: 'straw' },   // (a ghost sheet looked like a blank sprite from the side and back)
-  pumpkin: { look: Object.assign({}, NO_EXTRAS, { hair: '#e07a1f', skinCol: ['#ef8f2c', '#c4661a'], shirt: '#2f7a3a', accent: '#4f8a2a' }), mods: 'pumpkin' },
-  vampire: { look: { hair: '#16121c', skinCol: ['#ece6ee', '#cfc6d6'], shirt: '#1a1420', pants: '#1a1420', hat: null, style: 'short' }, top: 'collar' },
-  witch: { look: { shirt: '#4a2a68', pants: '#241a30', hat: null }, top: 'witch' },
-  wizard: { look: { shirt: '#2d4596', pants: '#2d4596', hat: null }, top: 'wizard' },
-  cat: { look: { hair: '#1c1820', shirt: '#1c1820', pants: '#1c1820', hat: null, style: 'short' }, top: 'ears' },
-  skeleton: { look: Object.assign({}, NO_EXTRAS, { hair: '#1c1a22', skinCol: ['#f2efe4', '#c9c4b4'], shirt: '#1c1a22', pants: '#1c1a22', shoes: '#1c1a22', accent: '#f2efe4' }), mods: 'skeleton' },
-  devil: { look: { shirt: '#c0282e', pants: '#7a1820', hat: null }, top: 'horns' },
-  mummy: { look: Object.assign({}, NO_EXTRAS, { hair: '#ddd4bb', skinCol: ['#e8e0c8', '#c4b99c'], shirt: '#e8e0c8', pants: '#ddd4bc', shoes: '#c4b99c', accent: '#c4b99c' }), mods: 'mummy' },
-  pirate: { look: { shirt: '#f3ecdf', pants: '#2a2238', hat: null, accent: '#d9453b' }, mods: 'stripes', top: 'pirate' },
-};
-const COSTUME_KINDS = Object.keys(COSTUMES);
-// costumes people asked for (by Phoenix user id, or by role for the execs); everyone else gets one from the hash above
-Object.assign(COSTUMES, {
-  catears: { look: {}, top: 'ears' },
-  luigi: { look: { shirt: '#2f9a3a', pants: '#2d4596', hat: '#2f9a3a', beard: false, goatee: false, accent: '#2f9a3a' }, mods: 'luigi', top: 'luigi' },
-  raincats: { look: { shirt: '#f5c84a', accent: '#f5c84a' }, top: 'umbrella' },   // "it's raining cats and dogs": yellow raincoat, a cat and a dog hanging off the umbrella
-  bigwitch: { look: { hat: null }, top: 'bigwitch' },
-  waldo: { look: { shirt: '#d9453b', pants: '#3b6fd6', accent: '#f3ecdf', hat: null, glasses: true }, mods: 'stripes', top: 'beanie' },   // Where's Waldo: red and white stripes, bobble hat, round glasses
-  luffy: { look: { hair: '#1a1a24', shirt: '#d9453b', pants: '#3b6fd6', shoes: '#b8865a', hat: null, style: 'short', beard: false, goatee: false, glasses: false }, mods: 'luffy', top: 'strawred' },   // Monkey D. Luffy (One Piece)
-});
-const COSTUME_PICKS = { 2425: 'catears', coo: 'catears', 1426: 'luigi', 2342: 'raincats', 2104: 'bigwitch', 2355: 'luffy', hr: 'waldo' };
-const NO_COSTUME = ['courier', 'water', 'janitor', 'maint'];   // visitors from outside come as themselves
-function costumeOf_(w) {   // { kind, frames, top } for this person this season, or null (about 1 in 4 skip it)
-  if (!HALLOWEEN || w.isDog || NO_COSTUME.includes(w.role)) return null;
-  const holder = w.v || w, look = holder.look || w.look;
-  if (!look || look.dog) return null;
-  if (!holder.cos || holder.cos.look !== look) {   // built once (and again if they change their look on gm-user.html)
-    const id = String(holder.uid || w.sid || w.i) + ':' + SEASON;
-    const kind = COSTUME_PICKS[holder.uid ? baseUid_(holder.uid) : ''] || COSTUME_PICKS[w.role] || (strHash_(id) < 0.25 ? null : COSTUME_KINDS[Math.floor(strHash_(id + 'k') * COSTUME_KINDS.length)]), C = kind && COSTUMES[kind];
-    holder.cos = { look, kind, top: C && C.top, frames: C ? buildFrames(Object.assign({}, look, C.look, { costume: C.mods || kind })) : null };
-  }
-  return holder.cos.kind ? holder.cos : null;
-}
 // little character maps: O = outline, other letters from the palette. Each map + palette is painted once into a
 // tiny canvas and drawn from there (one drawImage instead of dozens of single-pixel fills every frame).
 const MAP_CACHE = new WeakMap();   // rows array -> palette key -> canvas
@@ -3159,69 +2874,10 @@ function drawMap_(rows, x, y, pal, flip) {
   }
   g.drawImage(c, snap(x), snap(y));
 }
-const TOPS = {   // [rows, dx, dy (from the sprite's left / head top), palette]
-  witch: [['.......OO.....', '......OHHO....', '.....OHHO.....', '....OHHHHO....', '....OHHHHO....', '...OHHHHHHO...', '...ObbbbbbO...',
-    'OOOHHHHHHHHOOO', 'OHHHHHHHHHHHHO', '.OOOOOOOOOOOO.'], -1, -7, { H: '#2a2232', b: '#8b5cf6' }],
-  wizard: [['......O.......', '.....OHO......', '.....OHO......', '....OHHHO.....', '....OHYHO.....', '...OHHHHHO....', '...OHHHHHHO...',
-    '..OHHHYHHHHO..', '.OOHHHHHHHHOO.', 'OHHHHHHHHHHHHO', '.OOOOOOOOOOOO.'], -1, -8, { H: '#2d4596', Y: '#f5d76e' }],
-  straw: [['....OOOOOO....', '...OSSSSSSO...', '...ObbbbbbO...', 'OOOSSSSSSSSOOO', 'OSSSSSSSSSSSSO', '.OOOOOOOOOOOO.'], -1, -3, { S: '#d8b46a', b: '#7a4a2a' }],
-  strawred: [['....OOOOOO....', '...OSSSSSSO...', '...ObbbbbbO...', 'OOOSSSSSSSSOOO', 'OSSSSSSSSSSSSO', '.OOOOOOOOOOOO.'], -1, -3, { S: '#e9c46a', b: '#d9453b' }],   // Luffy's straw hat, red band
-  beanie: [['.....OO.....', '....OWWO....', '...OOWWOO...', '..ORRRRRRO..', '.OWWWWWWWWO.', '.ORRRRRRRRO.'], 0, -4, { R: '#d9453b', W: '#f3ecdf' }],   // Waldo's bobble hat
-  ears: [['..OO......OO..', '..OHO....OHO..', '..OHpO..OpHO..'], -1, -2, { H: '#1c1820', p: '#e88aa0' }],
-  bigwitch: [['...........OO.....', '.........OOHHO....', '........OHHHO.....', '.......OHHHHO.....', '.......OHHHHHO....', '......OHHHHHHO....',
-    '......OHHHHHHHO...', '.....OHHHHHHHHO...', '.....OHHHHHHHHHO..', '....ObbbbbbbbbbO..', '....ObbbbYYbbbbO..', 'OOOOHHHHHHHHHHHHOO', 'OHHHHHHHHHHHHHHHHO',
-    '.OOOOOOOOOOOOOOOO.'], -3, -11, { H: '#2a2232', b: '#8b5cf6', Y: '#f5d76e' }],
-  umbrella: [['.......OO.......', '....OOOUUOOO....', '..OOUUUUUUUUOO..', '.OUUuUUUUuUUUUO.', 'OUUUUUUUUUUUUUUO', 'OOOOOOOOOOOOOOOO',
-    '.l.....O......l.', 'K.K....O.....BWB', 'KKK....O.....WWW', '.K............W.'], -2, -9, { U: '#3b6fd6', u: '#7fb8e8', l: '#9aa4b0', K: '#1c1820', B: '#a8743a', W: '#f3ecdf' }],
-  horns: [['..O........O..', '.OHO......OHO.', '.OHHO....OHHO.', '..OHHO..OHHO..'], -1, -3, { H: '#d9453b' }],
-};
-const COLLAR_SIDE = ['.O.', 'OK.', 'ORK', 'ORK'], COLLAR_FRONT = ['O..........O', 'OO........OO', '.RO......OR.', '.RRO....ORR.'];
-const BANDANA = ['....RRRRRR..', '...RRWRRWRR.', '..RRRRRRRRRR'], EYE_PATCH = ['.KKKKKKKKKK.', '..KK........', '..KK........'];
-function drawCostumeTop_(kind, sx, ht, view) {
-  const pal = { O: OUT };
-  if (TOPS[kind]) { const [rows, dx, dy, p] = TOPS[kind]; drawMap_(rows, sx + dx, ht + dy, Object.assign(pal, p), view === 'left'); return; }
-  if (kind === 'collar') {   // the vampire's tall cape collar, red lining
-    Object.assign(pal, { R: '#9a1a24', K: '#1a1420' });
-    if (view === 'right' || view === 'left') drawMap_(COLLAR_SIDE, view === 'right' ? sx + 1 : sx + 8, ht + 5, pal, view === 'left');
-    else drawMap_(COLLAR_FRONT, sx, ht + 5, pal);
-  } else if (kind === 'luigi') {   // the white badge with a green L on the cap
-    if (view === 'up') return;
-    const bx = view === 'down' ? sx + 4 : view === 'right' ? sx + 7 : sx + 1;
-    R(bx, ht, 4, 3, '#f3ecdf'); R(bx + 1, ht, 1, 3, '#2f9a3a'); P(bx + 2, ht + 2, '#2f9a3a');
-  } else if (kind === 'pirate') {   // red bandana with white dots; an eye patch on its strap
-    Object.assign(pal, { R: '#d9453b', W: '#f3ecdf', K: '#1a1a24' });
-    drawMap_(BANDANA, sx - 1, ht, pal);
-    if (view === 'down') drawMap_(EYE_PATCH, sx, ht + 3, pal);
-    else if (view === 'right' || view === 'left') {
-      const f = x => view === 'right' ? sx + x : sx + 11 - x;
-      for (let i = 4; i <= 10; i++) P(f(i), ht + 3, pal.K);
-      R(Math.min(f(9), f(10)), ht + 4, 2, 2, pal.K); R(Math.min(f(1), f(2)), ht + 2, 2, 3, pal.R);   // patch; the bandana's knot at the back
-    } else R(sx + 5, ht + 3, 2, 3, pal.R);
-  }
-}
-// ---- decor: pumpkins on the tables, the kitchen island, the bookcases, the window sills and by the entrance
-const PUMPKIN_SMALL = ['...v...', '.OOvOO.', 'OlodooO', 'OoodooO', '.OOOOO.'];
-const PUMPKIN_BIG = ['....vv...', '.OOOvOOO.', 'OlooodooO', 'OoEodoEoO', 'OooodoooO', 'OoEEEEEoO', '.OOOOOOO.'];
-const PUMPKIN_COL = { o: '#e8862a', l: '#f6aa55', d: '#c46a1c', v: '#5a7a2a' }, WHITE_PUMPKIN = { o: '#efe6d4', l: '#fbf6ea', d: '#d4c8b0', v: '#6a7a3a' };
-function drawPumpkin_(x, y, big, cols, carved) {
-  const lit = carved && daylight(world.hour) < 0.5;
-  drawMap_(big ? PUMPKIN_BIG : PUMPKIN_SMALL, x, y, Object.assign({ O: OUT, E: carved ? (lit ? '#ffd860' : '#4a2a10') : cols.o }, cols));
-  if (lit) lights.push({ x: x + 4, y: y + 4, r: 14, a: 0.75, c: '#ffb050' });
-}
-// [x, y (office px, top-left), big, white, carved, sort row]
-const DECOR = [
-  [314, 194, true, false, true, 25], [305, 197, false, true, false, 25], [327, 196, false, false, false, 25],   // lunch table, below its inlay (a point-and-pick marker)
-  [252, 172, false, false, false, 22],                                                                         // kitchen island
-  [308, 28, true, false, true, 6], [322, 33, false, true, false, 6],                                            // conference table, right of the laptop and mug
-  [282, 211, false, false, false, 28], [290, 212, false, true, false, 28], [352, 211, false, false, false, 28],  // bookcases along the bottom wall
-  [38, 190, true, false, true, 25], [44, 197, false, false, false, 25],                                         // the entrance, past the runner
-];
 function addDecor_() {   // into the sorted scene (buildDrawables)
   if (CHRISTMAS) STATIC.push({ key: (TREE_CORNER.y1 + 1) * C8 - 0.25, draw: drawXmasTree_ });
   STATIC.push({ key: 22 * C8, draw: () => drawPotluckBand_(0) });   // the potluck food (it checks the day itself): over the kitchen table's
   STATIC.push({ key: 26 * C8, draw: () => drawPotluckBand_(1) });   // rows, under the people sitting beside it
-  if (!HALLOWEEN) return;
-  for (const [x, y, big, white, carved, row] of DECOR) STATIC.push({ key: row * C8 - 0.25, draw: () => drawPumpkin_(x, y, big, white ? WHITE_PUMPKIN : PUMPKIN_COL, carved) });
 }
 // ---------------------------------------------------------------- Christmas tree (December, Eastern time)
 // A decorated tree with a gold star, baubles, twinkling coloured lights and presents, right of the office TV at the
@@ -3330,77 +2986,6 @@ function drawXmasTree_() {
     if (!GIFT_CAP || key !== giftCapKey) { giftCapKey = key; GIFT_CAP = capture_(207, 155, 36, 29, () => GIFTS.slice(0, n).forEach(open ? drawOpenGift_ : drawGift_)); }
     blitCap_(GIFT_CAP, 207, 155, 36, 29);
   }
-}
-// the snack pile: an orange bowl heaped with wrapped candy on the island, full in the morning and running low by
-// evening (worked out from the hour, so every screen agrees); people pop over for some all day
-const CANDY_COLS = ['#d9453b', '#8b5cf6', '#f5d76e', '#22b573', '#3b6fd6', '#ec8f2b', '#5a3a22', '#f3ecdf'];
-const CANDY_HEAP = [[3, 0], [6, 0], [9, 0], [2, 1], [4, 1], [5, 1], [7, 1], [8, 1], [10, 1], [3, 2], [5, 2], [6, 2], [8, 2], [9, 2],
-  [4, 3], [6, 3], [7, 3], [5, 4], [8, 4], [6, 5]];   // [dx, layer]: layer 0 sits on the rim, higher layers pile up
-function drawSnacks_(x, y) {
-  if (!HALLOWEEN) return;
-  const left = clamp(1 - (world.hour - 8.5) / 10, 0.25, 1), n = Math.round(CANDY_HEAP.length * left), bx = x + 1, by = y + 14;
-  for (let k = 0; k < n; k++) {   // candies first, the bowl's rim drawn over their bottoms
-    const [dx, l] = CANDY_HEAP[k], cx = bx + dx, cy = by - l, col = CANDY_COLS[(k * 5 + dx) % CANDY_COLS.length];
-    R(cx - 1, cy, 3, 1, col); P(cx, cy - 1, col); P(cx, cy, '#ffffff');
-  }
-  R(bx, by + 1, 14, 1, OUT); R(bx + 1, by + 2, 12, 2, '#e8862a'); R(bx + 1, by + 2, 12, 1, '#f6aa55'); R(bx + 2, by + 4, 10, 1, '#c46a1c'); R(bx + 3, by + 5, 8, 1, OUT);
-  P(bx + 4, by + 3, '#2a1a10'); P(bx + 9, by + 3, '#2a1a10'); R(bx + 5, by + 3, 4, 1, '#c46a1c');   // a jack-o'-lantern face on the bowl
-  if (n > 3) { P(x - 1, by + 6, CANDY_COLS[0]); P(x + 16, by + 8, CANDY_COLS[2]); }   // a couple of dropped wrappers
-}
-function drawSillDecor_() {   // small pumpkins on the window sills (the static window-frame layer)
-  if (!HALLOWEEN) return;
-  WINDOWS.forEach((w, i) => {
-    drawPumpkin_(w.x + 3, w.y + w.h - 3, false, i % 2 ? WHITE_PUMPKIN : PUMPKIN_COL, false);
-    if (w.w > 40) drawPumpkin_(w.x + w.w - 10, w.y + w.h - 3, false, PUMPKIN_COL, false);
-  });
-}
-function drawWreath_() {   // an autumn-leaf wreath on the entrance corridor wall
-  if (!HALLOWEEN) return;
-  const cx = 38, cy = 24 * C8 - 6, cols = ['#c46a1c', '#e8862a', '#a8442a', '#d8a040', '#7a5a2a'];
-  for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
-    const d2 = dx * dx + dy * dy;
-    if (d2 <= 25 && d2 >= 6) P(cx + dx, cy + dy, d2 >= 20 ? OUT : cols[Math.floor(hash(dx + 9, dy + 9) * cols.length)]);
-  }
-  R(cx - 2, cy + 3, 5, 2, '#7a3a8a'); P(cx, cy + 3, '#9a5aaa');   // a small bow
-}
-// ---- ghosts after dark: drifting past the windows (inside the glass) and floating around the parking lot
-const GHOST_A = ['..OOO..', '.OWWWO.', 'OWWWWWO', 'OWeWeWO', 'OWWWWWO', 'OWWoWWO', 'OWWWWWO', 'OW.W.WO', 'O..O..O'];
-const GHOST_B = GHOST_A.slice(0, 7).concat(['OWWOWWO', '.O.O.O.']);
-const GHOST_PAL = { O: '#7d8cc0', W: '#f4f7ff', e: '#1a1f3a', o: '#1a1f3a' };
-const winGhosts = [0, 1].map(k => ({ x: -100, v: 0, wait: rnd(2, 10) + k * 12, ph: rnd(0, 6), stop: null, pause: 0 }));
-const lotGhosts = [0, 1, 2].map(() => ({ x: rnd(0, 1), y: rnd(0.2, 0.8), v: rnd(4, 8) * (chance(0.5) ? 1 : -1), ph: rnd(0, 6) }));
-const ghostsOut_ = () => HALLOWEEN && daylight(world.hour) < 0.35;
-function drawGhost_(x, y, t, a) {
-  g.globalAlpha = a; drawMap_((t * 3 | 0) % 2 ? GHOST_B : GHOST_A, x, y, GHOST_PAL); g.globalAlpha = 1;
-}
-function drawWindowGhosts_() {   // office coords, between the sky and the window frames
-  if (!ghostsOut_()) return;
-  const last = WINDOWS[WINDOWS.length - 1], x0 = WINDOWS[0].x - 10, x1 = last.x + last.w + 3;
-  for (const gh of winGhosts) {
-    if (gh.wait > 0) {
-      if ((gh.wait -= DT) <= 0) { const r = chance(0.5); gh.v = rnd(6, 11) * (r ? 1 : -1); gh.x = r ? x0 : x1; gh.stop = chance(0.4) ? rnd(x0 + 30, x1 - 30) : null; }
-      continue;
-    }
-    if (gh.stop != null && Math.abs(gh.x - gh.stop) < 1) { gh.stop = null; gh.pause = rnd(2, 4); }   // stops to peek in
-    if (gh.pause > 0) gh.pause -= DT; else gh.x += gh.v * DT;
-    if (gh.x < x0 - 1 || gh.x > x1 + 1) { gh.wait = rnd(10, 30); continue; }
-    const y = WINDOWS[0].y + 2 + Math.sin(TIME * 2 + gh.ph) * 1.5;
-    g.save(); g.beginPath(); for (const w of WINDOWS) g.rect(w.x, w.y, w.w, w.h); g.clip();
-    drawGhost_(gh.x, y, TIME + gh.ph, 0.85);
-    g.restore();
-    lights.push({ x: gh.x + 3.5, y: y + 4, r: 10, a: 0.5, c: '#cfe0ff' });
-  }
-}
-function drawLotGhosts_(top) {   // view coords, in the alley / parking lot above the building
-  if (!ghostsOut_() || top < 11) return;   // a ghost is 9 px tall: the lot can be quite narrow on a wide screen
-  g.save(); g.beginPath(); g.rect(0, 0, VW, top - 1); g.clip();
-  for (const gh of lotGhosts) {
-    gh.x += gh.v * DT / VW; if (gh.x > 1.05) gh.x = -0.05; if (gh.x < -0.05) gh.x = 1.05;
-    const room = top - 11, x = gh.x * VW, y = 1 + gh.y * room + Math.sin(TIME * 1.6 + gh.ph) * Math.min(2, room / 2);
-    drawGhost_(x, y, TIME + gh.ph, 0.6 + 0.2 * Math.sin(TIME * 0.7 + gh.ph));
-    lights.push({ x: x + 3.5 - OX, y: y + 4 - OY, r: 12, a: 0.55, c: '#cfe0ff' });
-  }
-  g.restore();
 }
 
 // ---------------------------------------------------------------- furniture sprites
@@ -3578,7 +3163,6 @@ function buildLayers() {
   // corridor north wall face with a painting
   R(-3, 24 * C8 - 11, 51, 11, OUT); wallFace_(-2, 48, 24 * C8 - 10, 9); R(-2, 24 * C8 - 1, 50, 1, '#7a4e2a');
   R(14, 24 * C8 - 9, 14, 6, OUT); R(15, 24 * C8 - 8, 12, 4, '#d9453b'); R(18, 24 * C8 - 8, 4, 4, '#ec8f2b'); R(23, 24 * C8 - 7, 3, 2, '#2f9a8a');
-  drawWreath_();
   // north wall face (windows filled in each frame)
   R(45, -22, GX * C8 - 42, 22, OUT); wallFace_(46, GX * C8, -21, 20); R(46, -21, GX * C8 - 46, 1, '#ffffff'); R(46, -1, GX * C8 - 46, 1, '#7a4e2a');
   for (const w of WINDOWS) g.clearRect(w.x, w.y, w.w, w.h);
@@ -3599,7 +3183,6 @@ function buildLayers() {
     R(x, y + 5, w, 1, '#2b2f3a');
     R(x - 3, y + h + 1, w + 6, 2, '#e3d8c4'); R(x - 3, y + h + 3, w + 6, 1, OUT);
   });
-  drawSillDecor_();
   bg2 = x2Layer_(bg); wallFG2 = x2Layer_(wallFG);
 }
 
@@ -3716,7 +3299,6 @@ function pickAt_(x, y, tight) {   // tight: the phone's fit is rougher (it saw o
   };
   for (const w of workers) near(w, -2, 13);
   for (const d of dogs) near(d, 3, 11);
-  for (const t of turkeys) near(t, -1, 13);
   near(reindeer, -5, 18);
   near(janitor, -2, 13);
   for (const e of crew) near(e, 0, 12);   // the holiday elves
@@ -4102,8 +3684,7 @@ function drawSecretArt_() {
   const r = { x: Math.floor(art.x) - 3, y: Math.floor(art.y) - 3, w: Math.ceil(art.w) + 7, h: Math.ceil(art.w) + 7 };
   const hit = e => e.present && !e.hidden && e.px + 12 > r.x && e.px - 3 < r.x + r.w && e.py + 9 > r.y && e.py - 12 < r.y + r.h && e.py + 8 > art.y + 2;
   const front = [...workers.filter(hit).map(w => [w, drawPerson]), ...dogs.filter(hit).map(d => [d, drawDog])];
-  for (const o of [courier, waterGuy, janitor, maint]) if (o.present && hit(o)) front.push([o, drawPerson]);
-  for (const t of turkeys) if (hit(t)) front.push([t, drawTurkey]);
+  for (const o of [courier, waterGuy, janitor]) if (o.present && hit(o)) front.push([o, drawPerson]);
   if (hit(reindeer)) front.push([reindeer, drawReindeer]);
   if (hit(santa)) front.push([santa, drawSanta]);
   for (const e of crew) if (hit(e)) front.push([e, drawCrewElf]);
@@ -4141,7 +3722,7 @@ function drawPropRaw_(p) {
       if (spotUser('water', 0)) for (let k = 0; k < 3; k++) { const ph = (TIME * 1.5 + k * 0.33) % 1; P(x + 2 + k, bottom - 14 - ph * 5, '#ffffff'); }
       break;
     }
-    case 'island': blit(SPR.island, x, y); drawSnacks_(x, y); drawDonutBox_(x + 1, y + 8); break;
+    case 'island': blit(SPR.island, x, y); drawDonutBox_(x + 1, y + 8); break;
     case 'counterV': {
       const top = y - 2;
       blit(SPR.counterV, x, top);
@@ -4254,7 +3835,7 @@ function drawWall() {
 function drawPerson(w) {
   if (w.hidden) return;
   if (!w.frames) { if (!w.v || !w.v.look) return; w.frames = w.v.frames = framesFor_(w.v.look); }   // overflow: built on first appearance
-  const cos = costumeOf_(w), X = snap(w.px), Y = snap(w.py), F = cos ? cos.frames : w.frames;   // half-pixel positions when supersampling; costume frames at Halloween
+  const X = snap(w.px), Y = snap(w.py), F = w.frames;   // half-pixel positions when supersampling
   let sx = X - 2;
   let c, sy, view;
   if (w.seated) {
@@ -4286,10 +3867,8 @@ function drawPerson(w) {
   if (!CLASSIC && !w.seated) groundShadow_(X + 4, Y + 8, 5);
   blit(c, sx, sy);
   w.headX = sx + 6; w.headTop = sy + 1;
-  if (cos && cos.top) drawCostumeTop_(cos.top, sx, sy + 1, view);
   if (w.headset) cachedOps_(w.hsCache || (w.hsCache = {}), () => drawHeadset(sx, sy + 1, view));
   if (w === janitor) { drawHeadphones_(sx, sy + 1, view, w.phones); if (w.mop) drawMop_(w, sx, sy, view); }
-  if (w === maint && w.singing && !w.bubble) drawSingNotes_(w);
   if (w.angryUntil > TIME) drawAngry_(sx, sy, view);
   if (w.stareUntil > TIME) stares.push([sx, sy, view, STARE_SECS - (w.stareUntil - TIME)]);   // drawn over everyone (see drawScene)
   if (w.jug && !w.seated) {   // big blue water jug
@@ -4722,7 +4301,6 @@ function render() {
   g.translate(OX, OY);
   g.drawImage(hiL && bg2 || bg, -BGX, -BGY, bg.width, bg.height);
   drawWindowsCached_();
-  drawWindowGhosts_();
   g.drawImage(hiL && wallFG2 || wallFG, -BGX, -BGY, bg.width, bg.height);
   if (!CLASSIC) drawWindowLight_();
   if (wet.length) drawWet_();
@@ -4735,7 +4313,6 @@ function render() {
     if (janitor.px >= 0) lights.push({ x: janitor.px + 4, y: janitor.py, r: 40, a: 0.55 });   // a dimmed ceiling light left on where he's working
   }
   for (const d of dogs) if (d.present) list.push({ key: d.py + C8 + 0.45, draw: () => drawDog(d) });
-  for (const t of turkeys) if (t.present) list.push({ key: t.py + C8 + 0.45, draw: () => drawTurkey(t) });
   if (reindeer.present) {
     list.push({ key: reindeer.py + C8 + 0.45, draw: () => drawReindeer(reindeer) });
     const n = reindeerNose_(reindeer);
@@ -4752,7 +4329,6 @@ function render() {
   }
   if (courier.present) list.push({ key: courier.py + C8 + 0.5, draw: () => drawPerson(courier) });
   if (waterGuy.present) list.push({ key: waterGuy.py + C8 + 0.5, draw: () => drawPerson(waterGuy) });
-  if (maint.present) list.push({ key: maint.py + C8 + 0.5, draw: () => drawPerson(maint) });
   list.sort((a, b) => a.key - b.key);
   for (const it of list) it.draw();
   for (const a of stares) drawStare_(a[0], a[1], a[2], a[3]);   // the staring eyes pop out over the person he's watching
@@ -4771,7 +4347,6 @@ function render() {
       for (let k = 0; k < Math.min(n, flakes.length); k++) { const f = flakes[k], x = (f.x * VW + Math.sin(TIME + f.p) * 3 + VW) % VW, y = f.y * alley; if (outdoors(y + f.s)) g.fillRect(x | 0, y | 0, f.s, f.s); }
     }
   }
-  drawLotGhosts_(alley);
   // alley lamps
   const night = 1 - daylight(world.hour);
   g.translate(OX, OY);
@@ -4822,11 +4397,11 @@ function updateAmbient(dt) {
   }
   // background chatter: meetings, island, lunch table
   const talk = (group, icons, p) => { if (group.length > 1 && chance(dt * p)) { const w = pick(group); if (!w.bubble) say(w, weighted(icons), 1.6); } };
-  if (meeting) talk(meeting.members.filter(m => m.sitAt && m.sitAt.kind === 'meet'), MEET_ICONS, 0.6);  talk(SPOTS.island.spots.concat(SPOTS.snack.spots).map(s => s.using).filter(Boolean), CHAT_ICONS.concat([['candy', 2]]), 0.4);
+  if (meeting) talk(meeting.members.filter(m => m.sitAt && m.sitAt.kind === 'meet'), MEET_ICONS, 0.6);  talk(SPOTS.island.spots.map(s => s.using).filter(Boolean), CHAT_ICONS, 0.4);
   talk(LUNCH_SEATS.map(s => s.occ).filter(Boolean), CHAT_ICONS.concat([['food', 2]]), 0.35);
   if (meeting && TIME > meeting.end + 90) meeting = null;
   GLASS_DOORS.forEach(([a, b], i) => {   // sliding doors open when someone (or a dog) is close
-    const near = workers.concat(dogs, turkeys, [reindeer]).some(e => e.present && !e.hidden && e.px >= a * C8 - 8 && e.px <= b * C8 + 8 && e.py >= 6 * C8 && e.py <= 10 * C8);
+    const near = workers.concat(dogs, [reindeer]).some(e => e.present && !e.hidden && e.px >= a * C8 - 8 && e.px <= b * C8 + 8 && e.py >= 6 * C8 && e.py <= 10 * C8);
     doorOpen[i] += ((near ? 1 : 0) - doorOpen[i]) * Math.min(1, dt * 6);
   });
   if (world.hour < 11) for (const w of workers) w.lunchDone = false;
@@ -4873,7 +4448,6 @@ let charIdsBy_ = null;
 function charIdOf_(e) {
   if (!charIdsBy_) { charIdsBy_ = {}; for (const [id, c] of Object.entries(CHARS)) charIdsBy_[c.kind === 'person' ? 'p:' + c.code : c.kind + ':' + (c.k || 0)] = id; }
   if (e === reindeer) return charIdsBy_['reindeer:0'];
-  if (turkeys.includes(e)) return charIdsBy_['turkey:' + turkeys.indexOf(e)] || null;
   if (dogs.includes(e)) return charIdsBy_['dog:' + dogs.indexOf(e)] || null;
   if (e === janitor) return charIdsBy_['janitor:0'];
   if (crew.includes(e)) return charIdsBy_['elf:' + e.k] || null;
@@ -4886,21 +4460,20 @@ function beastOf_(uid) {
   const ch = charOf_(uid);
   if (!ch) return null;
   if (ch.kind === 'reindeer') return { e: reindeer, co: 'reindeer', life: reindeerLife, lines: REINDEER_LINES };
-  if (ch.kind === 'turkey' && turkeys[ch.k]) { const t = turkeys[ch.k], k = ch.k; return { e: t, co: k ? 'turkey' + k : 'turkey', life: k ? () => flockLife(t, k) : turkeyLife, lines: GOBBLE }; }
   if (ch.kind === 'dog' && dogs[ch.k]) { const d = dogs[ch.k], o = dogs[1 - ch.k]; return { e: d, co: 'dog' + ch.k, life: () => dogLife(d, o), lines: [WOOF] }; }
   if (ch.kind === 'janitor') return { e: janitor, co: 'janitor', life: janitorLife, lines: JANITOR_SONGS };
   if (ch.kind === 'santa') return { e: santa, co: 'santa', life: santaLife, lines: SANTA_LINES };
   if (ch.kind === 'elf' && crew[ch.k]) { const e = crew[ch.k]; return { e, co: 'crew' + ch.k, life: () => crewLife(e), lines: DESK_ELF_LINES.concat(CREW_LINES) }; }
   return null;
 }
-const BEASTS_ = () => [reindeer, ...turkeys, ...dogs, janitor, ...crew, santa];   // driven without a desk or a chair (the janitor too)
+const BEASTS_ = () => [reindeer, ...dogs, janitor, ...crew, santa];   // driven without a desk or a chair (the janitor too)
 function beastRelay_(b, m) {   // hello / step / hb / bye / bark for an animal (like the worker code below, minus chairs)
   const e = b.e, co = extraCos[b.co];
   if (m.t === 'bye') { beastRelease_(b); return; }
   if (m.t === 'bark') { if (e.present && e.px >= 0) say_(e, pick(b.lines), 2.5, true); return; }
   if (m.t !== 'hello' && m.t !== 'step' && m.t !== 'hb') return;
   if (!e.ctl) {
-    if (e === reindeer) reindeerFrames_(); else if (turkeys.includes(e)) turkeyFrames_();
+    if (e === reindeer) reindeerFrames_();
     if (e === santa) santa.frames = santa.frames || framesFor_(SANTA_LOOK);
     if (crew.includes(e)) { crewFrames_(e.k); elfStand_(e); Object.assign(e, { carry: false, broom: false }); }   // an elf leaves its chair (and its broom / carton)
     if (e === janitor) Object.assign(e, { frames: e.frames || framesFor_(JANITOR_LOOK), mopping: false, asking: false, leaving: false, phones: true });
@@ -5177,8 +4750,8 @@ function setRole_(lead, peers) {
     if (TV_SCREEN) setTimeout(() => { if (syncMode === 'follow' && relay.ok) relaySend_({ t: 'tv' }); }, 1500);
   }
 }
-const idxOf_ = w => robots.includes(w) ? -400 - robots.indexOf(w) : w === santa ? -9 : crew.includes(w) ? -200 - crew.indexOf(w) : mice.includes(w) ? -300 - mice.indexOf(w) : w === elf ? -8 : w === reindeer ? -7 : w === turkey ? -6 : turkeys.includes(w) ? -100 - turkeys.indexOf(w) : w === courier ? -1 : w === waterGuy ? -2 : w === maint ? -10 : w === janitor ? -5 : dogs.includes(w) ? -3 - dogs.indexOf(w) : workers.indexOf(w);
-const whoAt_ = i => i === -9 ? santa : i <= -400 ? robots[-400 - i] : i <= -300 ? mice[-300 - i] : i <= -200 ? crew[-200 - i] : i === -8 ? elf : i === -7 ? reindeer : i === -6 ? turkey : i <= -100 ? turkeys[-100 - i] : i === -1 ? courier : i === -2 ? waterGuy : i === -10 ? maint : i === -5 ? janitor : i <= -3 ? dogs[-3 - i] : workers[i];
+const idxOf_ = w => robots.includes(w) ? -400 - robots.indexOf(w) : w === santa ? -9 : crew.includes(w) ? -200 - crew.indexOf(w) : mice.includes(w) ? -300 - mice.indexOf(w) : w === elf ? -8 : w === reindeer ? -7 : w === courier ? -1 : w === waterGuy ? -2 : w === janitor ? -5 : dogs.includes(w) ? -3 - dogs.indexOf(w) : workers.indexOf(w);
+const whoAt_ = i => i === -9 ? santa : i <= -400 ? robots[-400 - i] : i <= -300 ? mice[-300 - i] : i <= -200 ? crew[-200 - i] : i === -8 ? elf : i === -7 ? reindeer : i === -1 ? courier : i === -2 ? waterGuy : i === -5 ? janitor : i <= -3 ? dogs[-3 - i] : workers[i];
 const ent_ = o => [o.present ? 1 : 0, o.hidden ? 1 : 0, Math.round(o.px * 2) / 2, Math.round(o.py * 2) / 2, o.dir, o.pose,
   o.seated && o.sitAt ? SEATS.indexOf(o.sitAt) : -1, o.headset ? 1 : 0, o.bag ? 1 : 0];
 function sendSnap_() {
@@ -5187,13 +4760,10 @@ function sendSnap_() {
     w: workers.map(w => ent_(w).concat([Math.max(0, w.variants.indexOf(w.v)), w.visitor ? w.v.uid : 0, w.angryUntil > TIME ? Math.round((w.angryUntil - TIME) * 10) / 10 : 0, w.stareUntil > TIME ? Math.round((w.stareUntil - TIME) * 10) / 10 : 0])),
     c: courier.present && courier.look ? ent_(courier).concat([courier.look]) : null,
     j: waterGuy.present && waterGuy.look ? ent_(waterGuy).concat([waterGuy.look, waterGuy.jug ? 1 : 0]) : null,
-    mt: maint.present ? ent_(maint).concat([MAINT_LOOK, maint.singing ? 1 : 0]) : null,
     d: dogs.map(d => [d.present ? 1 : 0, Math.round(d.px * 2) / 2, Math.round(d.py * 2) / 2, d.dir, d.pose]),
-    tk: turkey.present ? [Math.round(turkey.px * 2) / 2, Math.round(turkey.py * 2) / 2, turkey.dir, turkey.pose] : null,
     rd: reindeer.present ? [Math.round(reindeer.px * 2) / 2, Math.round(reindeer.py * 2) / 2, reindeer.dir, reindeer.pose] : null,
     el: elf.present ? [Math.round(elf.px * 2) / 2, Math.round(elf.py * 2) / 2, elf.dir, elf.pose, elf.carry ? 1 : 0, TIME - elf.hop < 1 ? Math.round((TIME - elf.hop) * 10) / 10 : -1] : null,
     gf: [bigGift.on ? 1 : 0, bigGift.shake, TIME - bigGift.burstAt < 1.3 ? Math.round((TIME - bigGift.burstAt) * 10) / 10 : -1],
-    tks: turkeys.length > 1 ? turkeys.map(t => t.present ? [Math.round(t.px * 2) / 2, Math.round(t.py * 2) / 2, t.dir, t.pose] : null) : null,
     k: janitor.present ? ent_(janitor).concat([janitor.phones ? 1 : 0, janitor.mopping ? 1 : 0]) : null,
     sa: santa.present ? ent_(santa) : null,   // the holidays: Santa, the elves (desk / cleanup), the mice
     cr: crew.map(e => e.present ? [Math.round(e.px * 2) / 2, Math.round(e.py * 2) / 2, e.dir, e.pose, (e.carry ? 1 : 0) + (e.broom ? 2 : 0), e.seat ? SEATS.indexOf(e.seat) : -1] : 0),
@@ -5235,7 +4805,7 @@ let okTexts = null, okFeed = null;
 function okText_(t) {   // only lines this page could have said itself, so a forged snapshot can't put words on the TV
   if (!okTexts || okFeed !== feed) {
     okFeed = feed;
-    const all = [].concat(CLICK_LINES, [ANGRY_LINE, WOOF, CFO_LINE], GOBBLE, REINDEER_LINES, ELF_LINES, DESK_ELF_LINES, DANCE_ELF_LINES, WORKSHOP_LINES, POTLUCK_ELF_LINES, CREW_LINES, SANTA_LINES, MOUSE_LINES, ROBOT_LINES, ROBOT_BACK, GREETINGS.morning, GREETINGS.bye, COURIER_LINES, WATER_LINES, JANITOR_SONGS, JANITOR_WHO, JANITOR_SHRUG);
+    const all = [].concat(CLICK_LINES, [ANGRY_LINE, WOOF, CFO_LINE], REINDEER_LINES, ELF_LINES, DESK_ELF_LINES, DANCE_ELF_LINES, WORKSHOP_LINES, POTLUCK_ELF_LINES, CREW_LINES, SANTA_LINES, MOUSE_LINES, ROBOT_LINES, ROBOT_BACK, GREETINGS.morning, GREETINGS.bye, COURIER_LINES, WATER_LINES, JANITOR_SONGS, JANITOR_WHO, JANITOR_SHRUG);
     for (const k in ROLES) if (ROLES[k].lines) all.push(...ROLES[k].lines);
     for (const k in ACTIONS) for (const a of ACTIONS[k]) if (a.lines) all.push(...a.lines);
     if (feed) for (const e of feed.feed) if (Array.isArray(e.speech)) all.push(...e.speech);
@@ -5277,23 +4847,11 @@ function applySnap_(m) {
   guest(courier, m.c);
   guest(waterGuy, m.j);
   waterGuy.jug = !!(Array.isArray(m.j) && m.j[10]);
-  guest(maint, m.mt);
-  maint.singing = !!(Array.isArray(m.mt) && m.mt[10]);
   if (Array.isArray(m.d)) m.d.forEach((e, i) => {
     const d = dogs[i];
     if (!d || !Array.isArray(e)) return;
     glideTo_(d, num_(e[1], -4000, GX * C8), num_(e[2], -64, GY * C8));
     d.present = !!e[0]; d.dir = FACES.includes(e[3]) ? e[3] : 'right'; d.pose = e[4] === 'walk' ? 'walk' : 'stand';
-  });
-  // the November turkey (tk), and on Thanksgiving the whole flock (tks)
-  const tks = Array.isArray(m.tks) ? m.tks.slice(0, 12) : [m.tk];
-  while (turkeys.length < tks.length) turkeys.push(newTurkey_());
-  turkeys.forEach((t, k) => {
-    const e = tks[k];
-    if (!Array.isArray(e)) { t.present = false; return; }
-    turkeyFrames_();
-    glideTo_(t, num_(e[0], -4000, GX * C8), num_(e[1], -64, GY * C8));
-    t.present = true; t.dir = FACES.includes(e[2]) ? e[2] : 'right'; t.pose = e[3] === 'walk' ? 'walk' : 'stand';
   });
   if (Array.isArray(m.rd)) {   // the December reindeer
     const e = m.rd;
@@ -5355,7 +4913,7 @@ function followStep_(dt) {   // glide everyone toward the latest snapshot
     }
     if (o.pose === 'walk') o.walkT += dt;
   };
-  workers.forEach(glide); dogs.forEach(glide); turkeys.forEach(glide); glide(reindeer); glide(elf); crew.forEach(glide); mice.forEach(glide); robots.forEach(glide); glide(santa); glide(courier); glide(waterGuy); glide(maint); glide(janitor);
+  workers.forEach(glide); dogs.forEach(glide); glide(reindeer); glide(elf); crew.forEach(glide); mice.forEach(glide); robots.forEach(glide); glide(santa); glide(courier); glide(waterGuy); glide(janitor);
 }
 function seededLook_(uid) {   // a visitor with no look of their own: the same random look on every screen
   const keep = seed; seed = 0; for (const ch of String(uid)) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) | 0;
@@ -5381,7 +4939,6 @@ function takeCharge_() {
     })());
   }
   dogs.forEach(d => { d.present = false; d.glide = null; });
-  turkeys.forEach(t => { t.present = false; t.glide = null; });
   reindeer.present = false; reindeer.glide = null;
   elf.present = false; elf.glide = null; elf.carry = false; bigGift.on = false; bigGift.shake = 0; blocked[idx(BIG_GIFT_CELL[0], BIG_GIFT_CELL[1])] = 0;
   crew.forEach(e => { e.resume = e.present; Object.assign(e, { present: false, glide: null, seat: null, carry: false }); });
@@ -5393,10 +4950,9 @@ function takeCharge_() {
   for (const k in extraCos) extraCos[k].w = null;
   courier.present = false; courier.glide = null;
   waterGuy.present = false; waterGuy.glide = null; waterGuy.jug = false; SPOTS.water.spots[0].busy = null;
-  maint.present = false; maint.glide = null; maint.singing = false;
   janitor.glide = null; janitor.asking = false; if (janitor.px < 0) janitor.present = false;   // in the doorway: he's gone
   extraCos.dog0.restart(() => dogLife(dogs[0], dogs[1])); extraCos.dog1.restart(() => dogLife(dogs[1], dogs[0]));
-  extraCos.courier.restart(courierLife); extraCos.turkey.restart(turkeyLife); turkeys.forEach((t, k) => { if (k) extraCos['turkey' + k].restart(() => flockLife(t, k)); }); extraCos.water.restart(waterLife); extraCos.maint.restart(maintLife); extraCos.janitor.restart(janitorLife); extraCos.reindeer.restart(reindeerLife); extraCos.elf.restart(elfLife);
+  extraCos.courier.restart(courierLife); extraCos.water.restart(waterLife); extraCos.janitor.restart(janitorLife); extraCos.reindeer.restart(reindeerLife); extraCos.elf.restart(elfLife);
   crew.forEach((e, k) => extraCos['crew' + k].restart(() => crewLife(e))); mice.forEach((mo, k) => extraCos['mouse' + k].restart(() => mouseLife(mo))); extraCos.santa.restart(santaLife);
   robots.forEach((r, k) => extraCos['robot' + k].restart(() => robotLife(r)));
 }
@@ -5444,8 +5000,7 @@ if (carried) {
   }
 } else for (const w of workers) if (wantPresent(w)) { w.present = true; placeAtHome_(w); w.greeted = rosterKey; }   // already at work when the page opens (and already said good morning)
 if (janitorTime_()) { placeJanitor_(); if (!carried) janitorWhoAt = 2.5; }   // opened at night: he's mid-shift, and hears you come in
-const extraCos = { janitor: new Co(janitorLife), dog0: new Co(() => dogLife(dogs[0], dogs[1])), dog1: new Co(() => dogLife(dogs[1], dogs[0])), courier: new Co(courierLife), turkey: new Co(turkeyLife), reindeer: new Co(reindeerLife), elf: new Co(elfLife), water: new Co(waterLife), maint: new Co(maintLife) };
-turkeys.forEach((t, k) => { if (k) extraCos['turkey' + k] = new Co(() => flockLife(t, k)); });   // the Thanksgiving flock
+const extraCos = { janitor: new Co(janitorLife), dog0: new Co(() => dogLife(dogs[0], dogs[1])), dog1: new Co(() => dogLife(dogs[1], dogs[0])), courier: new Co(courierLife), reindeer: new Co(reindeerLife), elf: new Co(elfLife), water: new Co(waterLife) };
 crew.forEach((e, k) => { extraCos['crew' + k] = new Co(() => crewLife(e)); });   // the holidays: elves, mice, Santa
 mice.forEach((mo, k) => { extraCos['mouse' + k] = new Co(() => mouseLife(mo)); });
 extraCos.santa = new Co(santaLife);
@@ -5462,7 +5017,7 @@ const CLICK_LINES = ["Hi, what's up?", "I'm busy!", 'Trying to find a tree, want
 function personAt_(e) {   // the front-most person under the mouse, or null
   const dpr = window.devicePixelRatio || 1, x = e.clientX * dpr / scale - OX, y = e.clientY * dpr / scale - OY;
   let best = null;
-  for (const w of [...workers, courier, waterGuy, janitor, maint, santa]) {
+  for (const w of [...workers, courier, waterGuy, janitor, santa]) {
     if (!w.present || w.hidden || !w.frames || w.isDog) continue;
     const h = w.seated ? 13 : 17;   // sprite box from the top of the head down
     if (x >= w.headX - 6 && x <= w.headX + 6 && y >= w.headTop - 1 && y <= w.headTop + h && (!best || w.headTop > best.headTop)) best = w;
@@ -5476,7 +5031,6 @@ function personAt_(e) {   // the front-most person under the mouse, or null
   const eb = elf.box;
   if (elf.present && eb && x >= eb[0] && x <= eb[0] + eb[2] && y >= eb[1] && y <= eb[1] + eb[3] && (!best || elf.headTop > best.headTop)) best = elf;
   for (const t of crew.concat(mice, robots)) { const b = t.box; if (t.present && b && x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3] && (!best || t.headTop > best.headTop)) best = t; }
-  for (const t of turkeys) if (t.present && x >= t.headX - 8 && x <= t.headX + 8 && y >= t.headTop - 1 && y <= t.headTop + 14 && (!best || t.headTop > best.headTop)) best = t;
   return best;
 }
 // The cursor hides after a few seconds without movement (and on load), so it doesn't sit on the TV picture.
@@ -5556,9 +5110,7 @@ function cfoWatch_(w) {
 }
 function poke_(w) {
   if (w === janitor) { janitorAsk_(6); return; }
-  if (w === maint) { say(w, 'note', 2.5); return; }   // he just hums at you   // clicking the janitor: "Who's there?"
   if (dogs.includes(w) || w.isDog) { say_(w, WOOF, 2, true); return; }   // click a dog and it barks
-  if (turkeys.includes(w)) { say_(w, pick(GOBBLE), 2.5, true); return; }   // click the turkey and it gobbles
   if (w === reindeer) { say_(w, pick(REINDEER_LINES), 3, true); return; }
   if (w === elf) { say_(w, pick(ELF_LINES), 3, true); return; }
   if (w === santa) { say_(w, pick(SANTA_LINES), 3.5, true); return; }
