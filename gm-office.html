@@ -842,9 +842,9 @@ class Co {
 // (or is stepping into it) they wait; after a moment they route around; if there's no way around (two people face
 // to face in a narrow gap) they squeeze past after a few seconds, so nobody is ever stuck. Dogs slip past
 // people.
-const isPerson_ = e => e === courier || e === waterGuy || e === janitor || (e.home && !dogs.includes(e));
+const isPerson_ = e => !!e.home || extraPeople_().includes(e);
 function personIn_(x, y, me) {   // someone else standing in, or stepping into, cell (x, y)
-  for (const o of workers.concat(courier, waterGuy, janitor)) {
+  for (const o of workers.concat(extraPeople_())) {
     if (o === me || !o.present || o.hidden || o.seated) continue;
     if ((o.tx === x && o.ty === y) || (o.pose === 'walk' && o.nx === x && o.ny === y)) return o;   // a stale mark from an interrupted step doesn't count
   }
@@ -852,7 +852,7 @@ function personIn_(x, y, me) {   // someone else standing in, or stepping into, 
 }
 function peopleCells_(me) {   // cells taken by other people standing around, to route around
   const set = new Set();
-  for (const o of workers.concat(courier, waterGuy, janitor)) {
+  for (const o of workers.concat(extraPeople_())) {
     if (o === me || !o.present || o.hidden || o.seated || o.tx < 0) continue;
     set.add(idx(o.tx, o.ty)); if (o.pose === 'walk' && o.nx != null) set.add(idx(o.nx, o.ny));
   }
@@ -1672,6 +1672,33 @@ function* attendMeeting(w) {
   yield* goHome(w);
 }
 
+// ---------------------------------------------------------------- the extras: who drops by (registry)
+// Everyone who isn't staff and comes and goes on their own (the poodles, the courier, the water guy, the janitor,
+// the Redash robots) registers here once, at the end of their own section, and the shared plumbing (drawing, the
+// art's front layer, clicks, point-and-pick, driving from the phone, the leader / follower sync, taking charge)
+// loops over EXTRAS instead of naming each of them. A new visitor = a section + one extra_({...}). The fields:
+//   key    name of the coroutines (key + index) and their slot in the sync snapshot
+//   ents   the entities (an array, even for one)
+//   life   (e, k) => the routine (a generator)
+//   draw   (e) => draw it;  z: sort tie-break (people 0.5, critters 0.45)
+//   person true: walks like a person (others wait / route around), clickable by the head box
+//   box    (e) => [x, y, w, h] click box (default: the head box for a person, else e.box)
+//   aim    [dy, r] for the phone's point-and-pick (none: can't be picked)
+//   drive  { kind, lines, prep(e) }: drivable from gm-user.html as the CHARS entry of that kind (index = k)
+//   lines  everything it can say, so a follower accepts it from the leader
+//   light  (e) => a light for the room, or null;  poke (e) => it was clicked (none: the usual hello)
+//   pack   (e) => the snapshot array (0: not sent);  unpack (e, a) => apply one (sets present)
+//   reset  (e) => taking charge from another screen (default: it's gone; its routine starts over)
+const EXTRAS = [];
+function extra_(spec) { EXTRAS.push(spec); return spec; }
+const extraOf_ = e => EXTRAS.find(x => x.ents.includes(e)) || null;
+const extraPeople_ = () => EXTRAS.flatMap(x => x.person ? x.ents : []);
+const xy_ = o => [Math.round(o.px * 2) / 2, Math.round(o.py * 2) / 2];   // a snapshot position, to half a pixel
+function critterIn_(o, a, dir) {   // apply a [x, y, dir, pose] snapshot to a critter
+  glideTo_(o, num_(a[0], -4000, GX * C8), num_(a[1], -64, GY * C8));
+  o.present = true; o.dir = FACES.includes(a[2]) ? a[2] : dir; o.pose = a[3] === 'walk' ? 'walk' : 'stand';
+}
+
 // ---------------------------------------------------------------- the toy poodles (one white, one brown) drop by now and then
 // W coat, S coat shade, e eye, n nose. They wander around the office for a while, leave, and come back later.
 // @shared-begin: gm-user.html loads the code between these markers (people + office layout), keep it page-agnostic
@@ -1749,6 +1776,13 @@ function drawDog(d) {
   blit(F[d.dir + f], sx, sy);
   d.headX = sx + 5; d.headTop = sy + 2;
 }
+
+extra_({
+  key: 'dog', ents: dogs, life: (d, k) => dogLife(d, dogs[1 - k]), draw: drawDog, z: 0.45,
+  box: d => [d.headX - 6, d.headTop - 3, 11, 9], aim: [3, 11], get lines() { return [WOOF]; },   // (WOOF is defined further down)
+  drive: { kind: 'dog', get lines() { return [WOOF]; } }, poke: d => say_(d, WOOF, 2, true),
+  pack: d => [...xy_(d), d.dir, d.pose], unpack: (d, a) => critterIn_(d, a, 'right'),
+});
 
 // a bare critter (an animal, an elf, a robot): where it is, which way it faces, its speech anchor
 const newCritter_ = () => ({ present: false, hidden: false, px: 0, py: 0, tx: -1, ty: -1, dir: 'right', walkT: 0, pose: 'stand', bubble: null, headX: 0, headTop: 0 });
@@ -2624,6 +2658,19 @@ function drawRobot(r) {
   r.headX = sx + 5; r.headTop = sy - 4; r.box = [sx, sy - 5, 11, 19];
 }
 
+extra_({
+  key: 'robot', ents: robots, life: robotLife, draw: drawRobot, z: 0.46, lines: ROBOT_LINES.concat(ROBOT_BACK),
+  light: r => r.calm ? null : { x: r.px + 4, y: r.py - 8, r: 18, a: 0.5, c: '#ff7a2a' },   // the burning head lights up the room
+  poke: r => say_(r, r.calm ? ROBOT_BACK[0] : pick(ROBOT_LINES), 2.6, true),
+  pack: r => [...xy_(r), r.dir, r.pose, r.calm ? 1 : 0],
+  unpack: (r, a) => {
+    critterIn_(r, a, 'down');
+    if (a[4] && !r.calm) r.calmT = TIME;   // the flames just went out on the leader: smoke here too
+    r.calm = !!a[4];
+  },
+  reset: r => { r.resume = r.present && !r.calm; r.present = false; r.calm = false; },   // still panicking: back in at once
+});
+
 // ---------------------------------------------------------------- food delivery (11:00-14:00, now and then)
 // A courier comes in from the hallway with a bag, hovers around the entrance / closet calling out the drop-off,
 // and someone nearby walks over to take it. ?delivery=1 sends one right away.
@@ -2700,6 +2747,17 @@ function* fetchDelivery(w) {
   yield* goHome(w);
   w.bag = false;
 }
+// a visitor whose look is picked fresh each visit: it's sent along in the snapshot (index 9)
+function guestIn_(o, a) {
+  if (!(a[9] && typeof a[9] === 'object')) { o.present = false; return; }
+  const key = JSON.stringify(a[9]);
+  if (key !== o.lookKey) { try { o.frames = framesFor_(a[9]); o.look = a[9]; o.lookKey = key; } catch (er) { o.frames = null; } }
+  if (o.frames) applyEnt_(o, a); else o.present = false;
+}
+extra_({
+  key: 'courier', ents: [courier], life: courierLife, draw: drawPerson, z: 0.5, person: true, lines: COURIER_LINES,
+  pack: o => o.look ? ent_(o).concat([o.look]) : 0, unpack: guestIn_,
+});
 // ---------------------------------------------------------------- water delivery (now and then, 8:30-16:30)
 // Someone from the water company walks in with a big jug on their shoulder, goes to the water cooler, swaps the
 // jug (it disappears into the cooler), says so, and walks back out. ?water=1 sends one right away.
@@ -2738,6 +2796,12 @@ function* waterVisit() {
   yield* walkStraight(waterGuy, hallX(), out * C8);
   waterGuy.present = false;
 }
+extra_({
+  key: 'water', ents: [waterGuy], life: waterLife, draw: drawPerson, z: 0.5, person: true, lines: WATER_LINES,
+  pack: o => o.look ? ent_(o).concat([o.look, o.jug ? 1 : 0]) : 0,
+  unpack: (o, a) => { guestIn_(o, a); o.jug = !!a[10]; },
+  reset: o => { o.present = false; o.jug = false; SPOTS.water.spots[0].busy = null; },
+});
 // a one-off line (courier, deliveries); force = replace what this person is saying right now
 function sayLine_(w, text, force) {
   if (!CHAT || w.hidden) return;
@@ -2810,7 +2874,7 @@ function janitorAsk_(gap) {
   const J = janitor;
   if (syncMode === 'follow' || !J.present || J.px < 0 || J.leaving || J.asking || J.ctl || TIME - (J.askT || -1e9) < gap) return;   // (not while someone drives him)
   J.askT = TIME; J.asking = true;
-  extraCos.janitor.restart(() => (function* () { yield* whoThere_(); yield* janitorShift(); })());
+  extraCos.janitor0.restart(() => (function* () { yield* whoThere_(); yield* janitorShift(); })());
 }
 function* whoThere_() {
   const J = janitor, line = (list, life) => { if (CHAT) say_(J, pick(list), life, true); };
@@ -2854,6 +2918,17 @@ function drawWet_() {
     g.fillStyle = `rgba(255,255,255,${(0.3 * k).toFixed(3)})`; g.fillRect(c.x * C8 + 2, c.y * C8 + 4, 2, 1);
   }
 }
+
+extra_({
+  key: 'janitor', ents: [janitor], life: janitorLife, draw: drawPerson, z: 0.5, person: true, aim: [-2, 13],
+  lines: JANITOR_SONGS.concat(JANITOR_WHO, JANITOR_SHRUG),
+  drive: { kind: 'janitor', lines: JANITOR_SONGS, prep: J => Object.assign(J, { frames: J.frames || framesFor_(JANITOR_LOOK), mopping: false, asking: false, leaving: false, phones: true }) },
+  light: J => J.px >= 0 ? { x: J.px + 4, y: J.py, r: 40, a: 0.55 } : null,   // a dimmed ceiling light left on where he's working
+  poke: () => janitorAsk_(6),
+  pack: J => ent_(J).concat([J.phones ? 1 : 0, J.mopping ? 1 : 0]),
+  unpack: (J, a) => { J.frames = J.frames || framesFor_(JANITOR_LOOK); applyEnt_(J, a); J.phones = !!a[9]; J.mopping = !!a[10]; },
+  reset: J => { J.asking = false; if (J.px < 0) J.present = false; },   // in the doorway: he's gone (otherwise he mops on)
+});
 
 // little character maps: O = outline, other letters from the palette. Each map + palette is painted once into a
 // tiny canvas and drawn from there (one drawImage instead of dozens of single-pixel fills every frame).
@@ -3298,9 +3373,8 @@ function pickAt_(x, y, tight) {   // tight: the phone's fit is rougher (it saw o
     if (d < r && d < bd) { bd = d; best = e; }
   };
   for (const w of workers) near(w, -2, 13);
-  for (const d of dogs) near(d, 3, 11);
+  for (const x of EXTRAS) if (x.aim) for (const e of x.ents) near(e, x.aim[0], x.aim[1]);
   near(reindeer, -5, 18);
-  near(janitor, -2, 13);
   for (const e of crew) near(e, 0, 12);   // the holiday elves
   near(santa, -3, 14);
   if (!best) return null;
@@ -3683,13 +3757,12 @@ function drawSecretArt_() {
   // people / dogs in front of it: draw them again over the art (same sprites, clipped to its spot)
   const r = { x: Math.floor(art.x) - 3, y: Math.floor(art.y) - 3, w: Math.ceil(art.w) + 7, h: Math.ceil(art.w) + 7 };
   const hit = e => e.present && !e.hidden && e.px + 12 > r.x && e.px - 3 < r.x + r.w && e.py + 9 > r.y && e.py - 12 < r.y + r.h && e.py + 8 > art.y + 2;
-  const front = [...workers.filter(hit).map(w => [w, drawPerson]), ...dogs.filter(hit).map(d => [d, drawDog])];
-  for (const o of [courier, waterGuy, janitor]) if (o.present && hit(o)) front.push([o, drawPerson]);
+  const front = workers.filter(hit).map(w => [w, w.isDog ? drawDog : drawPerson]);
+  for (const x of EXTRAS) for (const e of x.ents) if (hit(e)) front.push([e, x.draw]);
   if (hit(reindeer)) front.push([reindeer, drawReindeer]);
   if (hit(santa)) front.push([santa, drawSanta]);
   for (const e of crew) if (hit(e)) front.push([e, drawCrewElf]);
   for (const m of mice) if (hit(m)) front.push([m, drawMouse]);
-  for (const r of robots) if (hit(r)) front.push([r, drawRobot]);
   if (!front.length) return;
   front.sort((a, b) => a[0].py - b[0].py);
   if (!artFix) artFix = canvas(1, 1);
@@ -4308,11 +4381,11 @@ function render() {
   for (const d of ROOM_DOORS) { const busy = d.kind === 'wc' && SPOTS.wc.spots.some(s => s.door === d.x && s.using && s.using.hidden); P(d.x * C8 + 6, 21 * C8 + 4, busy ? '#d9453b' : '#22b573'); }
   const list = STATIC.slice();
   for (const w of workers) if (w.present) list.push({ key: w.py + C8 + 0.5, draw: () => w.isDog ? drawDog(w) : drawPerson(w) });
-  if (janitor.present) {
-    list.push({ key: janitor.py + C8 + 0.5, draw: () => drawPerson(janitor) });
-    if (janitor.px >= 0) lights.push({ x: janitor.px + 4, y: janitor.py, r: 40, a: 0.55 });   // a dimmed ceiling light left on where he's working
+  for (const x of EXTRAS) for (const e of x.ents) if (e.present) {
+    list.push({ key: e.py + C8 + (x.z || 0.45), draw: () => x.draw(e) });
+    const l = x.light && x.light(e);
+    if (l) lights.push(l);
   }
-  for (const d of dogs) if (d.present) list.push({ key: d.py + C8 + 0.45, draw: () => drawDog(d) });
   if (reindeer.present) {
     list.push({ key: reindeer.py + C8 + 0.45, draw: () => drawReindeer(reindeer) });
     const n = reindeerNose_(reindeer);
@@ -4323,12 +4396,6 @@ function render() {
   if (santa.present) list.push({ key: santa.py + C8 + 0.5, draw: () => drawSanta(santa) });
   for (const e of crew) if (e.present) list.push({ key: e.py + C8 + (e.pose === 'sit' ? 0.5 : 0.45), draw: () => drawCrewElf(e) });
   for (const m of mice) if (m.present) list.push({ key: m.py + C8 + 0.44, draw: () => drawMouse(m) });
-  for (const r of robots) if (r.present) {
-    list.push({ key: r.py + C8 + 0.46, draw: () => drawRobot(r) });
-    if (!r.calm) lights.push({ x: r.px + 4, y: r.py - 8, r: 18, a: 0.5, c: '#ff7a2a' });   // the burning head lights up the room
-  }
-  if (courier.present) list.push({ key: courier.py + C8 + 0.5, draw: () => drawPerson(courier) });
-  if (waterGuy.present) list.push({ key: waterGuy.py + C8 + 0.5, draw: () => drawPerson(waterGuy) });
   list.sort((a, b) => a.key - b.key);
   for (const it of list) it.draw();
   for (const a of stares) drawStare_(a[0], a[1], a[2], a[3]);   // the staring eyes pop out over the person he's watching
@@ -4448,8 +4515,8 @@ let charIdsBy_ = null;
 function charIdOf_(e) {
   if (!charIdsBy_) { charIdsBy_ = {}; for (const [id, c] of Object.entries(CHARS)) charIdsBy_[c.kind === 'person' ? 'p:' + c.code : c.kind + ':' + (c.k || 0)] = id; }
   if (e === reindeer) return charIdsBy_['reindeer:0'];
-  if (dogs.includes(e)) return charIdsBy_['dog:' + dogs.indexOf(e)] || null;
-  if (e === janitor) return charIdsBy_['janitor:0'];
+  const x = extraOf_(e);
+  if (x) return x.drive && charIdsBy_[x.drive.kind + ':' + x.ents.indexOf(e)] || null;
   if (crew.includes(e)) return charIdsBy_['elf:' + e.k] || null;
   if (e === santa) return charIdsBy_['santa:0'];
   if (workers.includes(e) && !e.visitor && !e.variants.some(v => v.uid)) return charIdsBy_['p:' + e.sid] || null;
@@ -4460,13 +4527,13 @@ function beastOf_(uid) {
   const ch = charOf_(uid);
   if (!ch) return null;
   if (ch.kind === 'reindeer') return { e: reindeer, co: 'reindeer', life: reindeerLife, lines: REINDEER_LINES };
-  if (ch.kind === 'dog' && dogs[ch.k]) { const d = dogs[ch.k], o = dogs[1 - ch.k]; return { e: d, co: 'dog' + ch.k, life: () => dogLife(d, o), lines: [WOOF] }; }
-  if (ch.kind === 'janitor') return { e: janitor, co: 'janitor', life: janitorLife, lines: JANITOR_SONGS };
+  const x = EXTRAS.find(x => x.drive && x.drive.kind === ch.kind), k = ch.k || 0;
+  if (x && x.ents[k]) { const e = x.ents[k]; return { e, co: x.key + k, life: () => x.life(e, k), lines: x.drive.lines, prep: x.drive.prep }; }
   if (ch.kind === 'santa') return { e: santa, co: 'santa', life: santaLife, lines: SANTA_LINES };
   if (ch.kind === 'elf' && crew[ch.k]) { const e = crew[ch.k]; return { e, co: 'crew' + ch.k, life: () => crewLife(e), lines: DESK_ELF_LINES.concat(CREW_LINES) }; }
   return null;
 }
-const BEASTS_ = () => [reindeer, ...dogs, janitor, ...crew, santa];   // driven without a desk or a chair (the janitor too)
+const BEASTS_ = () => [reindeer, ...EXTRAS.flatMap(x => x.drive ? x.ents : []), ...crew, santa];   // driven without a desk or a chair (the janitor too)
 function beastRelay_(b, m) {   // hello / step / hb / bye / bark for an animal (like the worker code below, minus chairs)
   const e = b.e, co = extraCos[b.co];
   if (m.t === 'bye') { beastRelease_(b); return; }
@@ -4476,7 +4543,7 @@ function beastRelay_(b, m) {   // hello / step / hb / bye / bark for an animal (
     if (e === reindeer) reindeerFrames_();
     if (e === santa) santa.frames = santa.frames || framesFor_(SANTA_LOOK);
     if (crew.includes(e)) { crewFrames_(e.k); elfStand_(e); Object.assign(e, { carry: false, broom: false }); }   // an elf leaves its chair (and its broom / carton)
-    if (e === janitor) Object.assign(e, { frames: e.frames || framesFor_(JANITOR_LOOK), mopping: false, asking: false, leaving: false, phones: true });
+    if (b.prep) b.prep(e);
     const enter = !e.present || e.tx < 0;   // not in the office (or still in the hallway): it comes in through the door
     if (enter) Object.assign(e, { present: true, px: e.present && e.px < 0 ? e.px : hallX(), py: 25 * C8, tx: 0, ty: 25, dir: 'right' });
     Object.assign(e, { pose: 'stand', glide: null, dismiss: false, follow: false });
@@ -4732,7 +4799,7 @@ setInterval(() => {
 let syncMode = 'solo';   // 'solo' | 'lead' | 'follow'
 let syncPeers = 0, lastSnapAt = 0, lastClaim = 0;
 const SNAP_MS = 250;
-const SYNC_V = 'v1:' + SEATS.length + ':' + workers.length;   // the same page version on both ends, or no syncing
+const SYNC_V = 'v2:' + SEATS.length + ':' + workers.length;   // the same page version on both ends, or no syncing
 const BASE_WORKERS = workers.length;                           // visitors come after these
 const POSES = ['stand', 'walk', 'type', 'idle', 'eat', 'call', 'dance'], FACES = ['up', 'down', 'left', 'right'];
 function relaySend_(o) { if (relay.ok) try { relay.ws.send(JSON.stringify(o)); } catch (e) {} }
@@ -4750,25 +4817,22 @@ function setRole_(lead, peers) {
     if (TV_SCREEN) setTimeout(() => { if (syncMode === 'follow' && relay.ok) relaySend_({ t: 'tv' }); }, 1500);
   }
 }
-const idxOf_ = w => robots.includes(w) ? -400 - robots.indexOf(w) : w === santa ? -9 : crew.includes(w) ? -200 - crew.indexOf(w) : mice.includes(w) ? -300 - mice.indexOf(w) : w === elf ? -8 : w === reindeer ? -7 : w === courier ? -1 : w === waterGuy ? -2 : w === janitor ? -5 : dogs.includes(w) ? -3 - dogs.indexOf(w) : workers.indexOf(w);
-const whoAt_ = i => i === -9 ? santa : i <= -400 ? robots[-400 - i] : i <= -300 ? mice[-300 - i] : i <= -200 ? crew[-200 - i] : i === -8 ? elf : i === -7 ? reindeer : i === -1 ? courier : i === -2 ? waterGuy : i === -5 ? janitor : i <= -3 ? dogs[-3 - i] : workers[i];
+const extraIdx_ = w => { for (let i = 0; i < EXTRAS.length; i++) { const k = EXTRAS[i].ents.indexOf(w); if (k >= 0) return -1000 - i * 100 - k; } return null; };   // extras: -1000 - (registry slot * 100 + index)
+const idxOf_ = w => extraIdx_(w) !== null ? extraIdx_(w) : (w === santa ? -9 : crew.includes(w) ? -200 - crew.indexOf(w) : mice.includes(w) ? -300 - mice.indexOf(w) : w === elf ? -8 : w === reindeer ? -7 : workers.indexOf(w));
+const whoAt_ = i => i <= -1000 ? (EXTRAS[Math.floor((-1000 - i) / 100)] || { ents: [] }).ents[(-1000 - i) % 100] : i === -9 ? santa : i <= -300 ? mice[-300 - i] : i <= -200 ? crew[-200 - i] : i === -8 ? elf : i === -7 ? reindeer : workers[i];
 const ent_ = o => [o.present ? 1 : 0, o.hidden ? 1 : 0, Math.round(o.px * 2) / 2, Math.round(o.py * 2) / 2, o.dir, o.pose,
   o.seated && o.sitAt ? SEATS.indexOf(o.sitAt) : -1, o.headset ? 1 : 0, o.bag ? 1 : 0];
 function sendSnap_() {
   relaySend_({
     t: 'snap', v: SYNC_V, h: hallX(),
     w: workers.map(w => ent_(w).concat([Math.max(0, w.variants.indexOf(w.v)), w.visitor ? w.v.uid : 0, w.angryUntil > TIME ? Math.round((w.angryUntil - TIME) * 10) / 10 : 0, w.stareUntil > TIME ? Math.round((w.stareUntil - TIME) * 10) / 10 : 0])),
-    c: courier.present && courier.look ? ent_(courier).concat([courier.look]) : null,
-    j: waterGuy.present && waterGuy.look ? ent_(waterGuy).concat([waterGuy.look, waterGuy.jug ? 1 : 0]) : null,
-    d: dogs.map(d => [d.present ? 1 : 0, Math.round(d.px * 2) / 2, Math.round(d.py * 2) / 2, d.dir, d.pose]),
+    x: EXTRAS.map(x => x.ents.map(e => e.present && x.pack(e) || 0)),   // the extras, in registry order
     rd: reindeer.present ? [Math.round(reindeer.px * 2) / 2, Math.round(reindeer.py * 2) / 2, reindeer.dir, reindeer.pose] : null,
     el: elf.present ? [Math.round(elf.px * 2) / 2, Math.round(elf.py * 2) / 2, elf.dir, elf.pose, elf.carry ? 1 : 0, TIME - elf.hop < 1 ? Math.round((TIME - elf.hop) * 10) / 10 : -1] : null,
     gf: [bigGift.on ? 1 : 0, bigGift.shake, TIME - bigGift.burstAt < 1.3 ? Math.round((TIME - bigGift.burstAt) * 10) / 10 : -1],
-    k: janitor.present ? ent_(janitor).concat([janitor.phones ? 1 : 0, janitor.mopping ? 1 : 0]) : null,
     sa: santa.present ? ent_(santa) : null,   // the holidays: Santa, the elves (desk / cleanup), the mice
     cr: crew.map(e => e.present ? [Math.round(e.px * 2) / 2, Math.round(e.py * 2) / 2, e.dir, e.pose, (e.carry ? 1 : 0) + (e.broom ? 2 : 0), e.seat ? SEATS.indexOf(e.seat) : -1] : 0),
     mi: mice.map(m => m.present ? [Math.round(m.px * 2) / 2, Math.round(m.py * 2) / 2, m.dir, m.pose, m.act === 'nibble' ? 2 : m.act === 'sniff' ? 1 : 0] : 0),
-    rb: robots.map(r => r.present ? [Math.round(r.px * 2) / 2, Math.round(r.py * 2) / 2, r.dir, r.pose, r.calm ? 1 : 0] : 0),   // Redash is down
     s: speeches.map(x => [idxOf_(x.w), x.text, Math.round(x.t * 10) / 10, x.life, x.greet ? 1 : 0]),
   });
 }
@@ -4805,7 +4869,7 @@ let okTexts = null, okFeed = null;
 function okText_(t) {   // only lines this page could have said itself, so a forged snapshot can't put words on the TV
   if (!okTexts || okFeed !== feed) {
     okFeed = feed;
-    const all = [].concat(CLICK_LINES, [ANGRY_LINE, WOOF, CFO_LINE], REINDEER_LINES, ELF_LINES, DESK_ELF_LINES, DANCE_ELF_LINES, WORKSHOP_LINES, POTLUCK_ELF_LINES, CREW_LINES, SANTA_LINES, MOUSE_LINES, ROBOT_LINES, ROBOT_BACK, GREETINGS.morning, GREETINGS.bye, COURIER_LINES, WATER_LINES, JANITOR_SONGS, JANITOR_WHO, JANITOR_SHRUG);
+    const all = [].concat(CLICK_LINES, [ANGRY_LINE, WOOF, CFO_LINE], REINDEER_LINES, ELF_LINES, DESK_ELF_LINES, DANCE_ELF_LINES, WORKSHOP_LINES, POTLUCK_ELF_LINES, CREW_LINES, SANTA_LINES, MOUSE_LINES, GREETINGS.morning, GREETINGS.bye, ...EXTRAS.map(x => x.lines || []));
     for (const k in ROLES) if (ROLES[k].lines) all.push(...ROLES[k].lines);
     for (const k in ACTIONS) for (const a of ACTIONS[k]) if (a.lines) all.push(...a.lines);
     if (feed) for (const e of feed.feed) if (Array.isArray(e.speech)) all.push(...e.speech);
@@ -4838,21 +4902,10 @@ function applySnap_(m) {
     w.angryUntil = e[11] > 0 ? TIME + num_(e[11], 0, ANGRY_SECS) : 0;
     w.stareUntil = e[12] > 0 ? TIME + num_(e[12], 0, STARE_SECS) : 0;
   });
-  const guest = (o, e) => {   // a courier: look sent along, since it's picked fresh each visit
-    if (!(Array.isArray(e) && e[9] && typeof e[9] === 'object')) { o.present = false; return; }
-    const key = JSON.stringify(e[9]);
-    if (key !== o.lookKey) { try { o.frames = framesFor_(e[9]); o.look = e[9]; o.lookKey = key; } catch (er) { o.frames = null; } }
-    if (o.frames) applyEnt_(o, e); else o.present = false;
-  };
-  guest(courier, m.c);
-  guest(waterGuy, m.j);
-  waterGuy.jug = !!(Array.isArray(m.j) && m.j[10]);
-  if (Array.isArray(m.d)) m.d.forEach((e, i) => {
-    const d = dogs[i];
-    if (!d || !Array.isArray(e)) return;
-    glideTo_(d, num_(e[1], -4000, GX * C8), num_(e[2], -64, GY * C8));
-    d.present = !!e[0]; d.dir = FACES.includes(e[3]) ? e[3] : 'right'; d.pose = e[4] === 'walk' ? 'walk' : 'stand';
-  });
+  EXTRAS.forEach((x, i) => x.ents.forEach((e, k) => {
+    const a = Array.isArray(m.x) && Array.isArray(m.x[i]) ? m.x[i][k] : null;
+    if (Array.isArray(a)) x.unpack(e, a); else e.present = false;
+  }));
   if (Array.isArray(m.rd)) {   // the December reindeer
     const e = m.rd;
     reindeerFrames_();
@@ -4885,18 +4938,6 @@ function applySnap_(m) {
     glideTo_(mo, num_(a[0], -4000, GX * C8), num_(a[1], -64, GY * C8));
     mo.present = true; mo.dir = FACES.includes(a[2]) ? a[2] : 'right'; mo.pose = a[3] === 'walk' ? 'walk' : 'stand'; mo.act = ['', 'sniff', 'nibble'][a[4]] || '';
   });
-  robots.forEach((r, k) => {
-    const a = Array.isArray(m.rb) ? m.rb[k] : null;
-    if (!Array.isArray(a)) { r.present = false; return; }
-    glideTo_(r, num_(a[0], -4000, GX * C8), num_(a[1], -64, GY * C8));
-    r.present = true; r.dir = FACES.includes(a[2]) ? a[2] : 'down'; r.pose = a[3] === 'walk' ? 'walk' : 'stand';
-    if (a[4] && !r.calm) r.calmT = TIME;   // the flames just went out on the leader: smoke here too
-    r.calm = !!a[4];
-  });
-  if (Array.isArray(m.k)) {
-    janitor.frames = janitor.frames || framesFor_(JANITOR_LOOK);
-    applyEnt_(janitor, m.k); janitor.phones = !!m.k[9]; janitor.mopping = !!m.k[10];
-  } else janitor.present = false;
   if (Array.isArray(m.s)) speeches = m.s.filter(x => Array.isArray(x) && typeof x[1] === 'string' && okText_(x[1]))
     .map(x => ({ w: whoAt_(x[0]), text: x[1], t: num_(x[2], 0, 600), life: num_(x[3], 0, 600), greet: !!x[4] }))
     .filter(x => x.w).slice(-MAX_BUBBLES);
@@ -4913,7 +4954,8 @@ function followStep_(dt) {   // glide everyone toward the latest snapshot
     }
     if (o.pose === 'walk') o.walkT += dt;
   };
-  workers.forEach(glide); dogs.forEach(glide); glide(reindeer); glide(elf); crew.forEach(glide); mice.forEach(glide); robots.forEach(glide); glide(santa); glide(courier); glide(waterGuy); glide(janitor);
+  workers.forEach(glide); glide(reindeer); glide(elf); crew.forEach(glide); mice.forEach(glide); glide(santa);
+  for (const x of EXTRAS) x.ents.forEach(glide);
 }
 function seededLook_(uid) {   // a visitor with no look of their own: the same random look on every screen
   const keep = seed; seed = 0; for (const ch of String(uid)) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) | 0;
@@ -4938,23 +4980,21 @@ function takeCharge_() {
       yield* life(w);
     })());
   }
-  dogs.forEach(d => { d.present = false; d.glide = null; });
   reindeer.present = false; reindeer.glide = null;
   elf.present = false; elf.glide = null; elf.carry = false; bigGift.on = false; bigGift.shake = 0; blocked[idx(BIG_GIFT_CELL[0], BIG_GIFT_CELL[1])] = 0;
   crew.forEach(e => { e.resume = e.present; Object.assign(e, { present: false, glide: null, seat: null, carry: false }); });
   ELF_DESKS.forEach(x => { x.elf = null; });
   mice.forEach(mo => { mo.present = false; mo.glide = null; });
   santa.resume = santa.present; santa.present = false; santa.glide = null;
-  robots.forEach(r => { r.resume = r.present && !r.calm; r.present = false; r.calm = false; r.glide = null; });
   for (const e of BEASTS_()) e.ctl = null;
   for (const k in extraCos) extraCos[k].w = null;
-  courier.present = false; courier.glide = null;
-  waterGuy.present = false; waterGuy.glide = null; waterGuy.jug = false; SPOTS.water.spots[0].busy = null;
-  janitor.glide = null; janitor.asking = false; if (janitor.px < 0) janitor.present = false;   // in the doorway: he's gone
-  extraCos.dog0.restart(() => dogLife(dogs[0], dogs[1])); extraCos.dog1.restart(() => dogLife(dogs[1], dogs[0]));
-  extraCos.courier.restart(courierLife); extraCos.water.restart(waterLife); extraCos.janitor.restart(janitorLife); extraCos.reindeer.restart(reindeerLife); extraCos.elf.restart(elfLife);
+  for (const x of EXTRAS) x.ents.forEach((e, k) => {
+    e.glide = null;
+    if (x.reset) x.reset(e); else e.present = false;
+    extraCos[x.key + k].restart(() => x.life(e, k));
+  });
+  extraCos.reindeer.restart(reindeerLife); extraCos.elf.restart(elfLife);
   crew.forEach((e, k) => extraCos['crew' + k].restart(() => crewLife(e))); mice.forEach((mo, k) => extraCos['mouse' + k].restart(() => mouseLife(mo))); extraCos.santa.restart(santaLife);
-  robots.forEach((r, k) => extraCos['robot' + k].restart(() => robotLife(r)));
 }
 // Today's real headcount arrived: right after the page opens, just swap who's at their desk (nobody walks in or
 // out because the page started with the weekday guess); later on, people come and go on foot as usual.
@@ -5000,11 +5040,11 @@ if (carried) {
   }
 } else for (const w of workers) if (wantPresent(w)) { w.present = true; placeAtHome_(w); w.greeted = rosterKey; }   // already at work when the page opens (and already said good morning)
 if (janitorTime_()) { placeJanitor_(); if (!carried) janitorWhoAt = 2.5; }   // opened at night: he's mid-shift, and hears you come in
-const extraCos = { janitor: new Co(janitorLife), dog0: new Co(() => dogLife(dogs[0], dogs[1])), dog1: new Co(() => dogLife(dogs[1], dogs[0])), courier: new Co(courierLife), reindeer: new Co(reindeerLife), elf: new Co(elfLife), water: new Co(waterLife) };
+const extraCos = { reindeer: new Co(reindeerLife), elf: new Co(elfLife) };
+for (const x of EXTRAS) x.ents.forEach((e, k) => { extraCos[x.key + k] = new Co(() => x.life(e, k)); });   // the extras: dog0, robot3, janitor0...
 crew.forEach((e, k) => { extraCos['crew' + k] = new Co(() => crewLife(e)); });   // the holidays: elves, mice, Santa
 mice.forEach((mo, k) => { extraCos['mouse' + k] = new Co(() => mouseLife(mo)); });
 extraCos.santa = new Co(santaLife);
-robots.forEach((r, k) => { extraCos['robot' + k] = new Co(() => robotLife(r)); });   // Redash is down
 const cos = [...workers.map(w => (w.co = new Co(() => life(w), w))), ...Object.values(extraCos)];
 if (!params.has('seed')) seed = (Math.random() * 1e9) | 0;
 if (params.get('dogs') === '1') dogs.forEach(d => { d.follow = true; });   // preview: both poodles come in right away
@@ -5017,12 +5057,17 @@ const CLICK_LINES = ["Hi, what's up?", "I'm busy!", 'Trying to find a tree, want
 function personAt_(e) {   // the front-most person under the mouse, or null
   const dpr = window.devicePixelRatio || 1, x = e.clientX * dpr / scale - OX, y = e.clientY * dpr / scale - OY;
   let best = null;
-  for (const w of [...workers, courier, waterGuy, janitor, santa]) {
+  for (const w of [...workers, santa]) {
     if (!w.present || w.hidden || !w.frames || w.isDog) continue;
     const h = w.seated ? 13 : 17;   // sprite box from the top of the head down
     if (x >= w.headX - 6 && x <= w.headX + 6 && y >= w.headTop - 1 && y <= w.headTop + h && (!best || w.headTop > best.headTop)) best = w;
   }
-  for (const d of dogs.concat(workers.filter(w => w.isDog))) {   // the poodles (and a 101 dog): a smaller box around the whole dog
+  for (const xt of EXTRAS) for (const t of xt.ents) {   // the extras: their own box, or the head box for a person
+    if (!t.present || t.hidden) continue;
+    const b = xt.box ? xt.box(t) : xt.person ? (t.frames ? [t.headX - 6, t.headTop - 1, 12, t.seated ? 13 : 17] : null) : t.box;
+    if (b && x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3] && (!best || t.headTop > best.headTop)) best = t;
+  }
+  for (const d of workers.filter(w => w.isDog)) {   // a 101 dog: a smaller box around the whole dog
     if (!d.present) continue;
     if (x >= d.headX - 6 && x <= d.headX + 5 && y >= d.headTop - 3 && y <= d.headTop + 6 && (!best || d.headTop > best.headTop)) best = d;
   }
@@ -5030,7 +5075,7 @@ function personAt_(e) {   // the front-most person under the mouse, or null
   if (reindeer.present && rb && x >= rb[0] && x <= rb[0] + rb[2] && y >= rb[1] && y <= rb[1] + rb[3] && (!best || reindeer.headTop > best.headTop)) best = reindeer;
   const eb = elf.box;
   if (elf.present && eb && x >= eb[0] && x <= eb[0] + eb[2] && y >= eb[1] && y <= eb[1] + eb[3] && (!best || elf.headTop > best.headTop)) best = elf;
-  for (const t of crew.concat(mice, robots)) { const b = t.box; if (t.present && b && x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3] && (!best || t.headTop > best.headTop)) best = t; }
+  for (const t of crew.concat(mice)) { const b = t.box; if (t.present && b && x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3] && (!best || t.headTop > best.headTop)) best = t; }
   return best;
 }
 // The cursor hides after a few seconds without movement (and on load), so it doesn't sit on the TV picture.
@@ -5109,14 +5154,14 @@ function cfoWatch_(w) {
   w.inCfoTop = inside;
 }
 function poke_(w) {
-  if (w === janitor) { janitorAsk_(6); return; }
-  if (dogs.includes(w) || w.isDog) { say_(w, WOOF, 2, true); return; }   // click a dog and it barks
+  const x = extraOf_(w);
+  if (x && x.poke) { x.poke(w); return; }   // the extras answer their own way (a dog barks, the janitor asks who's there)
+  if (w.isDog) { say_(w, WOOF, 2, true); return; }   // click a dog and it barks
   if (w === reindeer) { say_(w, pick(REINDEER_LINES), 3, true); return; }
   if (w === elf) { say_(w, pick(ELF_LINES), 3, true); return; }
   if (w === santa) { say_(w, pick(SANTA_LINES), 3.5, true); return; }
   if (crew.includes(w)) { say_(w, pick(w.broom || w.carry ? CREW_LINES : elfLines_(w)), 3, true); return; }
   if (mice.includes(w)) { say_(w, pick(MOUSE_LINES), 3.5, true); return; }
-  if (robots.includes(w)) { say_(w, w.calm ? ROBOT_BACK[0] : pick(ROBOT_LINES), 2.6, true); return; }
   if (w.angryUntil > TIME) return;   // still cross: clicks do nothing
   w.pokes = (w.pokes || []).filter(t => TIME - t < CLICK_WINDOW);
   if (w.pokes.length >= CLICK_BURST) {
