@@ -1,4 +1,4 @@
-'use strict'; (self.OFFICE_PARTS = self.OFFICE_PARTS || {}).xmas = '671acfbf';
+'use strict'; (self.OFFICE_PARTS = self.OFFICE_PARTS || {}).xmas = 'f94b48d0';
 // GM Office: Christmas: the reindeer, the present elf, the holidays (desk elves, mice, Santa's cleanup, the potluck) and the
 // tree. Remove after the holidays (Phase 4), or keep for next December.
 
@@ -74,7 +74,7 @@ function drawReindeer(t) {
 // hallway with a big present over its head, sets it down by the tree and prances out. A few minutes later
 // the present wiggles (three times, harder each time), bursts open (paper flies, the lid pops off, no box left) and
 // another elf hops out, says hi and prances out too. Click an elf and it answers. ?elf=1 sends one in right away (any
-// day, any hour), ?elf=0 = never. (2026-11-29)
+// day, any hour), ?elf=0 = never.
 // G hat, g hat shade, W fur trim / pompom, S skin, s skin shade, e eye, m mouth, R collar, T tunic, t tunic shade,
 // K belt, Y buckle, L stripy legs (red), l (white), H curly shoes
 const ELF_DROP_LINES = ['Special delivery!', 'Do not open until Christmas!', 'Ho ho ho!', "Santa says hi!"];
@@ -171,7 +171,7 @@ function drawElf(t) {
   const lift = walking ? Math.round(Math.abs(Math.sin(t.walkT * 9)) * 2.5) : pop >= 0 && pop < 0.7 ? Math.round(Math.sin(pop / 0.7 * Math.PI) * 7) : 0;   // prancing: a little bounce each step
   if (!CLASSIC) groundShadow_(X + 4, Y + 8, lift > 2 ? 3 : 4);
   const sx = X, sy = Y + 8 - 15 - lift;   // feet on the cell's bottom edge like everyone else
-  // carrying the present in its arms, in front of it (2026-11-29): over the body from the chin down, the face
+  // carrying the present in its arms, in front of it: over the body from the chin down, the face
   // peeking over the bow; from behind, the box sticks out either side of it
   const gx = t.dir === 'right' ? sx + 5 : t.dir === 'left' ? sx - 5 : sx;   // sideways: held out in front, the body still showing behind it
   if (t.carry && t.dir === 'up') drawBigGift_(gx, sy + 14, 0, 0, 9, 7);
@@ -184,7 +184,7 @@ function drawElf(t) {
   t.box = t.carry ? [sx - 5, sy, 19, 16] : [sx - 1, sy, 11, 15];
 }
 
-// ---------------------------------------------------------------- the holidays: desk elves, mice, Santa's cleanup (2026-12-19)
+// ---------------------------------------------------------------- the holidays: desk elves, mice, Santa's cleanup
 // Dates in HOLS (next to the tree). ?date=2026-12-25 previews a day.
 // Desk elves (HOLS.deskElves, Dec 21-24): 3-4 elves come in at 8, sit at empty island desks and type away, wander to
 // the kitchen now and then, and head home at 6. If a desk's owner turns up, its elf moves to another desk.
@@ -210,9 +210,9 @@ function crewPlan_() {
   let s = 7; for (const ch of key) s = (Math.imul(s, 31) + ch.charCodeAt(0)) | 0;
   const r = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const desk = onDay_(key, HOLS.deskElves) ? 3 + (r() < 0.5 ? 1 : 0) : 0, clean = desk ? 0 : inRange_(key, HOLS.cleanup) ? 3 : 0;
-  const ins = [0, 1, 2, 3].map(() => 8 + r() * 0.2);   // desk and cleanup elves: 8 am to 6 pm (2026-12-21), a few minutes apart
+  const ins = [0, 1, 2, 3].map(() => 8 + r() * 0.2);   // desk and cleanup elves: 8 am to 6 pm, a few minutes apart
   const outs = [0, 1, 2, 3].map(() => 18 + r() * 0.2);
-  // the workshop elf: the first one in works at the kitchen table, building presents, so there's always one there (2026-12-21)
+  // the workshop elf: the first one in works at the kitchen table, building presents, so there's always one there
   let shop = -1; for (let k = 0; k < desk; k++) if (shop < 0 || ins[k] < ins[shop]) shop = k;
   crewPlanKey = key;
   return (crewPlanMemo = { desk, clean, ins, outs, shop });
@@ -247,9 +247,9 @@ for (const t of TABLES) if (t.tinsel != null) {
   for (let y = t.y0; y <= t.y1; y++) { add(t.x0 - 1, y, 'right'); add(t.x1 + 1, y, 'left'); }
 }
 const ELF_DESKS = deskSeats.filter(s => [14, 18, 24, 28, 34, 38].includes(s.x));   // the island desks
-// someone's in it, or it's someone's desk today: its owner, or a floater (or anyone) who has it for the day (2026-12-21: elves never share a chair)
+// someone's in it, or it's someone's desk today: its owner, or a floater (or anyone) who has it for the day (elves never share a chair)
 const bumped_ = s => !!(s.occ && !crew.includes(s.occ)) || !!s.claimed || !!(s.owner && (s.owner.today || s.owner.present)) || workers.some(o => o.home === s && (o.today || o.present));
-// An island desk if there's one free, else a side seat at the kitchen table, else none (they dance by the tree) (2026-12-21)
+// An island desk if there's one free, else a side seat at the kitchen table, else none (they dance by the tree)
 const ELF_LUNCH = LUNCH_SEATS.filter(s => (s.face === 'left' || s.face === 'right') && s.y !== 23);   // not the middle ones: their work would sit on the tray (a point-and-pick marker)
 const shopElf_ = e => crewPlan_().shop === e.k;
 function elfSeat_(e) {
@@ -377,7 +377,7 @@ function* deskShift_(e, spd) {
   let nextBreak = TIME + rnd(600, 2400), nextSwap = TIME + rnd(900, 2100);
   while (crewMode_(e) === 'desk') {
     // the others take turns: every 15-35 min, a desk elf goes to build presents at the kitchen table and a table elf
-    // goes back to a desk, if there's a free seat on the other side (2026-12-21)
+    // goes back to a desk, if there's a free seat on the other side
     if (!shopElf_(e) && e.seat && TIME >= nextSwap) {
       nextSwap = TIME + rnd(900, 2100);
       const other = (e.seat.kind === 'lunch' ? ELF_DESKS : potluckNow_() ? [] : ELF_LUNCH).filter(x => !x.elf && !bumped_(x));   // the potluck: the table's for the people
@@ -502,7 +502,7 @@ function* mouseLife(m) {
       else if (r < 0.75) dest = pick(WALL_CELLS);
       else { const near = HOL_FLOOR.filter(([a, b]) => Math.abs(a - m.tx) + Math.abs(b - m.ty) <= 4); dest = pick(near.length ? near : WALL_CELLS); }
       m.act = '';
-      if (yield* walkTo(m, dest[0], dest[1], rnd(14, 20))) {   // a scamper, not a dash (was 45-65: too fast)
+      if (yield* walkTo(m, dest[0], dest[1], rnd(14, 20))) {   // a scamper, not a dash
         m.pose = 'stand'; m.act = r < 0.3 ? 'nibble' : 'sniff';
         if (chance(0.07)) say_(m, pick(MOUSE_LINES), 3.5, true);
         yield r < 0.3 ? rnd(6, 16) : rnd(1.5, 7);
@@ -547,7 +547,7 @@ function drawCrewElf(e) {
   e.headX = sx + 4; e.headTop = sy; e.box = e.carry ? [sx - 5, sy, 19, 16] : [sx - 1, sy, 11, 15];
 }
 // At the kitchen table (no computer there): a toolbox appears out of thin air (a poof of sparkles) and the elf builds
-// a present, hammering: planks, then a box, then it's wrapped, and on to the next, about 40 s each (2026-12-21)
+// a present, hammering: planks, then a box, then it's wrapped, and on to the next, about 40 s each
 const BUILD_COLS = [['#d9302a', '#f2c43c'], ['#2f8a46', '#f2ebe0'], ['#3b6fd6', '#f2ebe0'], ['#8b5cf6', '#f2c43c']];
 function drawElfWorkshop_(e, F, X, Y) {
   const s = e.seat, right = s.face !== 'left';
@@ -623,7 +623,7 @@ function drawSanta(s) {
 // A decorated tree with a gold star, baubles, twinkling coloured lights and presents, right of the office TV at the
 // top of the kitchen (TREE_CORNER). The lights glow after dark. ?xmas=1 previews it any day, ?xmas=0 turns it off.
 const CHRISTMAS = XMAS_UP;
-// The cleanup (HOLS.cleanup, 2026-12-19): how far along it is, 0 until Dec 26 8 am, then +1 for each day's work (8-6),
+// The cleanup (HOLS.cleanup): how far along it is, 0 until Dec 26 8 am, then +1 for each day's work (8-6),
 // 9 once Jan 3's done. The wrapping paper goes first (gone by the end of Dec 28), then the tinsel (Dec 29), the post
 // decorations (Dec 30), the tree's lights (Dec 31), its baubles (Jan 1), the star (Jan 2) and the tree (Jan 3 morning).
 let stageAt = -1, stageMemo = 0;

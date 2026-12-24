@@ -1,4 +1,4 @@
-'use strict'; (self.OFFICE_PARTS = self.OFFICE_PARTS || {}).boot = '7af49f4b';
+'use strict'; (self.OFFICE_PARTS = self.OFFICE_PARTS || {}).boot = 'e41c4a4a';
 // GM Office: Boot: start the office, clicks, keys, update checks, the main loop. Loaded last.
 
 // ---------------------------------------------------------------- boot
@@ -190,7 +190,7 @@ function checkForUpdate_() {
     .then(r => r.ok ? { tag: r.headers.get('etag') || r.headers.get('last-modified'), lm: Date.parse(r.headers.get('last-modified') || '') } : null)
     .then(x => {
       if (!x || !x.tag) return;
-      // Pages' cache ignores ?v=, so a reload right after an update can get the copy before it (2026-12-18): if the
+      // Pages' cache ignores ?v=, so a reload right after an update can get the copy before it: if the
       // live page is newer than this copy, try again (every 5 min until we have it)
       const mine = Date.parse(document.lastModified);
       if (x.lm && mine && x.lm - mine > 120000) { reloadFresh_(); return; }
@@ -220,7 +220,7 @@ function frame(now) {
   let dt = (now - last) / 1000; last = now;
   if (document.hidden) return;
   if (dt > 0.25) dt = 0.25;
-  if (dt < 0) dt = 0;   // the first frame's timestamp can be a hair before boot: a negative step broke walking sprites
+  if (dt < 0) dt = 0;   // the first frame's timestamp can be a hair before boot: a negative step would break walking sprites
   acc += dt;
   // frames are due every STEP on a running schedule (24 fps on a 60 Hz screen = every 2, then 3 refreshes, like film);
   // some slack: a frame a hair early (vsync jitter) still counts, else every other one is skipped and motion stutters

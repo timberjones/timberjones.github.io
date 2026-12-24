@@ -1,4 +1,4 @@
-'use strict'; (self.OFFICE_PARTS = self.OFFICE_PARTS || {}).people = 'f2f381a8';
+'use strict'; (self.OFFICE_PARTS = self.OFFICE_PARTS || {}).people = '194aff08';
 // GM Office: The office day: clock and weather, the coroutines, walking (and not walking through each other), the team
 // and what they do all day, townhalls.
 
@@ -171,7 +171,7 @@ function* walkStraight(e, x, y, speed = WALK) {
 // ---------------------------------------------------------------- the team
 const world = { hour: hourNow() };
 // Account managers talk in ALL CAPS. The AM desks (role 'am') already do; these AMs have no desk of their own and turn
-// up at a spare desk (see assignSpare_) or as a visitor, so they're picked out by user id (2026-12-01).
+// up at a spare desk (see assignSpare_) or as a visitor, so they're picked out by user id.
 const AM_UIDS = new Set(['2472', '2730']);
 const loud_ = w => w.role === 'am' || !!(w.v && w.v.uid && AM_UIDS.has(baseUid_(w.v.uid)));
 function makeWorker_(seat, i, role, lazyLook) {
@@ -213,7 +213,7 @@ workers.push(amFloater);
 const buyerFloater = makeWorker_({ code: 'buyer-float', x: 0, y: 25, face: 'right', kind: 'door' }, workers.length, 'buyer');
 buyerFloater.floater = true; buyerFloater.side = /^buyer-/;
 workers.push(buyerFloater);
-// 2474: another account manager with no desk: any free one, or the one SEAT_DAYS gives him that day (2026-12-15).
+// 2474: another account manager with no desk: any free one, or the one SEAT_DAYS gives him that day.
 const amFloater2 = makeWorker_({ code: 'am-float-2', x: 0, y: 25, face: 'right', kind: 'door' }, workers.length, 'am');
 amFloater2.floater = true;
 workers.push(amFloater2);
@@ -271,17 +271,17 @@ const lunchTime = w => world.hour >= w.lunch && world.hour < w.lunch + w.lunchLe
 // rather than at their usual time (the scan saw them). The product seat is always one of them. An afternoon count (pm: the
 // lowest after 2 pm, posted until that laptop's owner leaves) winds the day down: see windDown_.
 // Vacations (Eastern dates, from and back are 'y-m-d'): those roles stay home from `from` until the day before `back`.
-const AWAY = [{ roles: ['ceo', 'coo', 'cfo'], from: '2026-10-13', back: '2026-10-27' }];   // execs on vacation (2026-10-13)
+const AWAY = [{ roles: ['ceo', 'coo', 'cfo'], from: '2026-10-13', back: '2026-10-27' }];   // execs on vacation
 // Office closed over the holidays (HOLS.closed): nobody comes in at all, whatever the live headcount says.
 const closedDay_ = key => inRange_(key, HOLS.closed);
 // People on vacation, by user id (Eastern dates, back = the day they're back): never picked by the headcount
-const AWAY_IDS = [{ ids: ['2629', '2425', '2342'], from: '2026-12-22', back: '2027-1-4' }];   // already off for the holidays (2026-12-21)
+const AWAY_IDS = [{ ids: ['2629', '2425', '2342'], from: '2026-12-22', back: '2027-1-4' }];   // already off for the holidays
 const awayId_ = (uid, key) => AWAY_IDS.some(a => a.ids.includes(String(uid).replace(/c\d+$/, '')) && dayNum_(key) >= dayNum_(a.from) && dayNum_(key) < dayNum_(a.back));
 const dayNum_ = key => { const [y, m, d] = key.split('-').map(Number); return (y * 12 + m) * 31 + d; };
 const away_ = (role, key) => AWAY.some(a => a.roles.includes(role) && dayNum_(key) >= dayNum_(a.from) && dayNum_(key) < dayNum_(a.back));
 // The random-look desks (no user id in KNOWN) go to office folks with no seat of their own: people in the feed (the
 // sheet's Office Folks tab, with a name) who aren't in KNOWN. Picked at random each day, seeded by the date and the
-// list, so every screen agrees. More desks than folks: the rest stay random looks (2026-12-01).
+// list, so every screen agrees. More desks than folks: the rest stay random looks.
 const anonDesks = workers.filter(w => !w.visitor && !w.overflow && !w.floater && w.role !== 'hr' && deskSeats.includes(w.home) && !w.variants.some(v => v.uid));
 anonDesks.forEach(w => { w.anonV = w.v; });
 const spareVs = {};   // uid -> their variant (look + sprites), built once
@@ -318,11 +318,11 @@ function assignSpare_(ids) {
 // Looks for office folks with no seat of their own (they sit at a random-look desk when they're in), by user id;
 // a look picked on gm-user.html still wins.
 const FOLK_LOOKS = {
-  1429: { hair: '#2a1a14', skin: 3, shirt: '#6aa0c8', pants: '#2f3a5c', style: 'dreads', build: 'big' },   // big, brown skin, dreads (2026-12-10)
-  2698: { hair: '#c8642a', skin: 0, shirt: '#4a5a6a', pants: '#2f3a5c', style: 'short' },   // reddish-orange hair; rarely in (2026-12-17)
+  1429: { hair: '#2a1a14', skin: 3, shirt: '#6aa0c8', pants: '#2f3a5c', style: 'dreads', build: 'big' },   // big, brown skin, dreads
+  2698: { hair: '#c8642a', skin: 0, shirt: '#4a5a6a', pants: '#2f3a5c', style: 'short' },   // reddish-orange hair; rarely in
 };
 // Who sat where on a given day, when it isn't their regular desk: day -> { user id: seat code }. That day each of them
-// swaps desks with whoever has that one (a floater just takes it while its owner's out); every other day everyone is back at their own (2026-12-15).
+// swaps desks with whoever has that one (a floater just takes it while its owner's out); every other day everyone is back at their own.
 const SEAT_DAYS = {
   '2026-12-15': {
     2730: 'am-1',                                   // left wall, top
@@ -330,7 +330,7 @@ const SEAT_DAYS = {
     2210: 'buyer-14', 2342: 'buyer-13',             // right wall: top and bottom
     2472: 'intern-1', 2103: 'buyer-8',             // left island, top right; right island, top right
     1425: 'buyer-1', 2355: 'buyer-2',              // middle island, top left (a floater) and top right
-    2474: 'co-op-3',                                // a floater: left island, left side, 3rd from the top (was in the CFO's office until he came in)
+    2474: 'co-op-3',                                // a floater: left island, left side, 3rd from the top
   },
   '2026-12-17': {
     2355: 'buyer-2', 1426: 'buyer-16',              // middle island, right side: top, and bottom (a floater)
@@ -363,10 +363,10 @@ function seatPlan_(day) {
 }
 let rosterKey = '';
 let liveCount = null;  // { day, n, pm: { n, h } } from the relay
-let liveToday = false;   // there's a live count for today: the people it counted are in now (2026-10-08), see wantPresent
+let liveToday = false;   // there's a live count for today: the people it counted are in now, see wantPresent
 function pickRoster() {
   const z = zoneDay();
-  // the holidays: closed, or a quiet day the product seat's out (its laptop sends the count): a stray count is ignored (2026-12-19)
+  // the holidays: closed, or a quiet day the product seat's out (its laptop sends the count): a stray count is ignored
   const quiet = onDay_(z.key, HOLS.quiet);
   const lc = PEOPLE == null && liveCount && liveCount.day === z.key && !quiet && !closedDay_(z.key) ? liveCount : null;
   liveToday = !!lc;
@@ -374,7 +374,7 @@ function pickRoster() {
   const ns = lc ? [lc.n, pm && pm.n].filter(v => v != null) : [];
   const live = ns.length ? Math.max(...ns) : null;
   // who's in today, by user id ('hr' = HR), when the owner's day log sent a list with the count: exactly those people
-  // come in, instead of the count picking at random (2026-12-10)
+  // come in, instead of the count picking at random
   const ids = lc && Array.isArray(lc.ids) && lc.ids.length ? new Set(lc.ids.map(String)) : null;
   const listed = w => w.variants.some(v => v.uid != null && ids.has(String(v.uid)));
   assignSpare_(ids);   // who sits at the random-look desks today (needs the feed: until then they stay random)
@@ -396,15 +396,15 @@ function pickRoster() {
   hrVisitor.home = HR_SEATS[r() < 0.5 ? 0 : 1];
   if (hrVisitor.today) hrVisitor.home.owner = hrVisitor;
   if (!hrVisitor.present) Object.assign(hrVisitor, { px: hrVisitor.home.x * C8, py: hrVisitor.home.y * C8, tx: hrVisitor.home.x, ty: hrVisitor.home.y });
-  // the count comes from the product laptop, so a count for today means that seat is in, whatever the day (2026-10-08)
+  // the count comes from the product laptop, so a count for today means that seat is in, whatever the day
   workers.forEach(w => { if (w.fixed) w.today = !away_(w.role, z.key) && ((lc && w.home.code === 'product-1') || (weekday && (!ROLES[w.role].days || ROLES[w.role].days.includes(z.wd)))); });
-  if (ids) workers.forEach(w => { if (w.fixed) w.today = listed(w); });   // a who's-in list names the product seat too (2026-12-18: left off on a remote day)
+  if (ids) workers.forEach(w => { if (w.fixed) w.today = listed(w); });   // a who's-in list names the product seat too (left off on a remote day)
   // a quiet holiday day: the product seat's out (stays empty), each exec comes in a third of the time, and 2-4 others
   if (quiet) workers.forEach(w => { if (w.fixed) w.today = w.today && w.home.code !== 'product-1' && r() < 0.33; });
   let want = PEOPLE != null ? PEOPLE : live;
   if (quiet && want == null) want = 2 + Math.floor(r() * 3) + workers.filter(w => (w.fixed || w === hrVisitor) && w.today).length;
   const n = Math.min(rest.length, want != null ? Math.max(0, want - workers.filter(w => (w.fixed || w === hrVisitor) && w.today).length) : Math.round(frac * rest.length));
-  // people we know (a user id) fill the count first, in random order; the random-look desks only after them (2026-10-08)
+  // people we know (a user id) fill the count first, in random order; the random-look desks only after them
   const known = w => w.variants.some(v => v.uid);
   // people on vacation (AWAY_IDS) aren't picked by the count (others fill it); a who's-in list still wins
   const isAway = w => !ids && w.variants.some(v => v.uid != null && awayId_(v.uid, z.key));
@@ -462,7 +462,7 @@ pickRoster();
 // Company townhalls (Eastern time). Everyone stays at their desk or chair, turned to face the left wall; the CEO, COO
 // and CFO stand by the left wall desk (emptied, like the small offices: those people sit elsewhere or stand) facing them. No speech bubbles, no meetings or deliveries, nobody leaves early;
 // people just stand and watch, shifting a little now and then. ?townhall=1 shows one now.
-const TOWNHALLS = [];   // { day: 'y-m-d', from: 15.5, to: 17 } (Eastern hours); the last were Oct 8 and Nov 19, 2026
+const TOWNHALLS = [];   // { day: 'y-m-d', from: 15.5, to: 17 } (Eastern hours)
 const TOWNHALL_PARAM = params.get('townhall') === '1';
 function townhallNow_() {
   if (TOWNHALL_PARAM) return true;
@@ -570,7 +570,7 @@ function standUp(w) {
   w.seated = false; if (w.sitAt) w.sitAt.occ = null; w.sitAt = null; w.pose = 'stand'; w.headset = false;
 }
 const atDesk = w => w.seated && w.sitAt === w.home;
-// Office parties (2026-12-18): on that day, until `to` (Eastern hour), these user ids leave their desks and dance in
+// Office parties: on that day, until `to` (Eastern hour), these user ids leave their desks and dance in
 // the open space by the entrance, bobbing side to side; then back to work, or home at closing (see party / partySpot_).
 const PARTIES = [{ day: '2026-12-18', to: 17, uids: ['2474', '2104', '2103'] }];
 const partyOf_ = w => { const u = w.v && w.v.uid != null ? String(baseUid_(w.v.uid)) : null, key = zoneDay().key; return u && PARTIES.find(p => p.day === key && world.hour < p.to && p.uids.includes(u)); };
@@ -785,7 +785,7 @@ function* lunchAtTable(w) {
   standUp(w);
   yield* goHome(w);
 }
-// The potluck (2026-12-21): fill a plate at the end of the table, then sit down at it and eat for a few minutes (no
+// The potluck: fill a plate at the end of the table, then sit down at it and eat for a few minutes (no
 // free seat: eat standing there, then back to the desk)
 function* potluckEat_(w) {
   const S = SPOTS.potluck, spot = pick(S.spots.filter(x => !x.busy));

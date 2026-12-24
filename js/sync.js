@@ -1,4 +1,4 @@
-'use strict'; (self.OFFICE_PARTS = self.OFFICE_PARTS || {}).sync = '75322cd1';
+'use strict'; (self.OFFICE_PARTS = self.OFFICE_PARTS || {}).sync = 'c17b2396';
 // GM Office: People driving their own character from gm-user.html, and one office on every screen (the relay: leader /
 // follower snapshots).
 
@@ -169,8 +169,8 @@ function drive_(w, dt) {
   const lag = c.q.length - c.walkIn;
   let st = MANUAL_WALK * (lag > 4 ? 2 : lag > 2 ? 1.3 : 1) * dt;   // this frame's distance, in art px
   w.pose = 'walk'; w.walkT += dt;
-  // spend it across as many queued cells as it reaches: on a slow TV (one frame ~ one cell) it used to stop at each
-  // cell and drop the rest of the frame's distance, so it could never catch up with the phone
+  // spend it across as many queued cells as it reaches: on a slow TV one frame can cover more than a cell, and
+  // stopping at each one would drop the rest of the distance, so it could never catch up with the phone
   while (st > 0 && c.q.length) {
     const [nx, ny, seat] = c.q[0], gx = nx * C8, gy = ny * C8, dx = gx - w.px, dy = gy - w.py;
     if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) w.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');

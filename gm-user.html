@@ -101,7 +101,7 @@
     /* tabs size to their words: 4 in a row, or 2 x 2 when the words don't fit (narrow phone, larger text setting) */
     .tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.6em, 1fr)); gap: 4px; margin-bottom: 8px; }
     .tab { min-width: 0; border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 8px 2px; font-size: 0.8rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
-    /* the avatar big and centred on top, the settings (or a borrowed character's note) under it (2026-11-27) */
+    /* the avatar big and centred on top, the settings (or a borrowed character's note) under it */
     .row1 { flex-direction: column; align-items: center; gap: 10px; }
     .stage { width: clamp(130px, 38vw, 180px); }
     .looks { width: 100%; }
@@ -229,7 +229,7 @@ const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { 
 function loadShared() {   // a classic script: its consts (SEATS, bfs, buildFrames, KNOWN ...) become globals
   return new Promise((ok, fail) => {
     const el = document.createElement('script');
-    el.src = 'js/core.js?v=134c2200';   // the version stamp: tools/stamp.py keeps it up to date
+    el.src = 'js/core.js?v=946668a2';   // the version stamp: tools/stamp.py keeps it up to date
     el.onload = ok; el.onerror = () => fail(new Error("couldn't load js/core.js"));
     document.head.appendChild(el);
   });
@@ -241,8 +241,7 @@ function loadShared() {   // a classic script: its consts (SEATS, bfs, buildFram
 const feedNames = {};
 const nameOf = uid => { const ch = charOf_(uid); return feedNames[String(uid)] || (ch ? ch.name : null); };   // the feed's name first (the poodles too)
 // The last names we got are kept on this phone (gmOfficeNames), so they show at once next time and survive a feed that
-// doesn't answer; a failed fetch is tried again (5 s, 15 s, 1 min, then every 5 min) rather than giving up for good
-// (2026-11-30: a phone showed ids in the camera view, its one fetch had failed).
+// doesn't answer; a failed fetch is tried again (5 s, 15 s, 1 min, then every 5 min) rather than giving up for good.
 function namesShown_() { if (me) showWho(); if (aim.uid) setPicked(aim.uid); if (!$('again').classList.contains('hidden')) showAgain(); }
 try { Object.assign(feedNames, JSON.parse(store.get('gmOfficeNames') || '{}')); } catch (e) {}
 function loadNames(tries) {
@@ -564,7 +563,7 @@ function sendLook() {
 // ---- the relay
 const relay = { ws: null, ok: false, wait: 1000, stop: false, hideT: 0 };
 function send(m) { if (!relay.ok) return false; try { relay.ws.send(JSON.stringify(m)); return true; } catch (e) { return false; } }
-function setStatus() {}   // (2026-11-27: no connection status on the page; the character showing on the TV says it all)
+function setStatus() {}   // no connection status on the page: the character showing on the TV says it all
 function relayConnect() {
   if (!me || relay.ws || relay.stop) return;
   let ws;
@@ -879,7 +878,7 @@ function aimTick() {
   drawAim();
 }
 // A tip for a better view of the 4 rugs (step back, move left / right, tilt, step closer), or '' when the view is fine.
-// The tips only ever talk about the phone and the TV: nothing on screen says the office has markers (2026-11-30).
+// The tips only ever talk about the phone and the TV: nothing on screen says the office has markers.
 // found: this frame's fit worked; aim.marks then has every marker in the picture (found or worked out), and the
 // worked-out ones that fall outside the picture say which way the TV runs off. No fit: the squares it did see.
 function aimHint(found, vw, vh) {
@@ -920,8 +919,8 @@ function drawAim() {
   if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
   const g = c.getContext('2d'), vr = videoRect(), P = ([x, y]) => [vr.ox + x * vr.k, vr.oy + y * vr.k];
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-  // nothing drawn on the markers (no outline, no dots, 2026-11-30): only the crosshair, and the tips under the picture
-  // (aimHint). No office outline to line up with either (2026-12-01): close up works too, so there's nothing to fit.
+  // nothing drawn on the markers (no outline, no dots): only the crosshair, and the tips under the picture
+  // (aimHint). No office outline to line up with either: close up works too, so there's nothing to fit.
   if (aim.cross) {
     const [x, y] = P(aim.cross), col = aim.uid ? '#22b573' : '#ffffff';
     g.beginPath(); g.arc(x, y, 14, 0, 7);
@@ -1120,7 +1119,7 @@ function homography(src, dst) {
   return A.map((row, i) => row[8] / row[i]).concat(1);
 }
 function applyH(H, x, y) { const z = H[6] * x + H[7] * y + 1; return [(H[0] * x + H[1] * y + H[2]) / z, (H[3] * x + H[4] * y + H[5]) / z]; }
-// ---- close range: the office's own furniture (2026-12-01)
+// ---- close range: the office's own furniture
 // Close to the TV the markers aren't all in the picture, so the phone also finds where it points from what's drawn
 // anyway: tables, desks, the washroom, the closet, the wall... each shows as a bright patch with a dark outline,
 // and its 4 corners alone fix the picture-to-office mapping. Which patch is which comes from a picture of the office

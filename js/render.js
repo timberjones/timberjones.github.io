@@ -1,4 +1,4 @@
-'use strict'; (self.OFFICE_PARTS = self.OFFICE_PARTS || {}).render = '4afeb089';
+'use strict'; (self.OFFICE_PARTS = self.OFFICE_PARTS || {}).render = '39ffbd39';
 // GM Office: Drawing the people, lighting, speech bubbles, Scale2x smoothing, and the frame (draw list + step).
 
 // ---------------------------------------------------------------- people drawing
@@ -258,7 +258,7 @@ function ownLinesFor_(uid) {   // just their One-liners rows (feed 'lines'); an 
   return !e ? [] : Array.isArray(e.lines) ? e.lines.filter(Boolean) : speechFor_(uid);
 }
 // Who speaks: someone in the office with their own lines (it's their turn at a shared seat), or anyone for "all" lines.
-// The Talk button on gm-user.html: one line for that character (2026-10-08): their own One-liners rows first; else
+// The Talk button on gm-user.html: one line for that character: their own One-liners rows first; else
 // their group's (a role code like 'am', or a role's fixed lines); else their work numbers and then the 'all' lines,
 // if their role talks at all (co-ops, HR and the like don't; product gets numbers, not 'all'); else nothing. At most every 2 s.
 function doAction_(uid, a) {   // only ids that have that action (clones too); followers see it in the snapshots

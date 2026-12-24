@@ -1,4 +1,4 @@
-'use strict'; (self.OFFICE_PARTS = self.OFFICE_PARTS || {}).core = '134c2200';
+'use strict'; (self.OFFICE_PARTS = self.OFFICE_PARTS || {}).core = '946668a2';
 // GM Office: The office's people and layout, shared with gm-user.html (it loads this file): config, the Eastern clock,
 // drawing primitives, character sprites, the floor plan, pathfinding, the team roster, the critters' sprites.
 // Keep it page-agnostic: nothing here may touch the office canvas, the relay or the other files.
@@ -10,12 +10,11 @@ const FEED_DEFAULT = 'https://script.google.com/macros/s/AKfycbxuD6OJJPCtIqPTPoD
 const PEOPLE = params.has('people') ? Math.max(0, parseInt(params.get('people')) || 0) : null;   // override today's headcount
 const TZ = params.get('tz') || 'America/Toronto';
 const LOFI = params.get('lofi') !== '0';
-// 60 fps for smooth half-pixel motion; TV browsers (weak CPUs) get 24 by default (was 30, 2026-11-27). ?fps= overrides either way.
+// 60 fps for smooth half-pixel motion; TV browsers (weak CPUs) get 24 by default. ?fps= overrides either way.
 const IS_TV = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|NetCast|HbbTV|BRAVIA|AFT[A-Z]|CrKey|Roku|Viera|Philips|Hisense|VIDAA/i.test(navigator.userAgent || '');
 // The office TV runs the office for every other screen (see setRole_). A TV browser is spotted by its User-Agent;
 // ?tv=1 marks any screen as the office TV (if the TV's browser isn't spotted), ?tv=0 never.
 const TV_SCREEN = params.has('tv') ? params.get('tv') === '1' : IS_TV;
-try { localStorage.removeItem('gmo-perf'); } catch (e) {}   // left by a short-lived lag guard (Nov 2026); start clean
 const FPS = Math.max(15, Math.min(60, parseInt(params.get('fps')) || (IS_TV ? 24 : 60)));
 const C8 = 8, GX = 48, GY = 28;          // 8px grid cells; x 0-5 is the entrance corridor, x 6-47 the office
 // Point-and-pick (gm-user.html "Point your camera at the TV"): four markers drawn like QR finder squares (light
@@ -23,10 +22,9 @@ const C8 = 8, GX = 48, GY = 28;          // 8px grid cells; x 0-5 is the entranc
 // spots (top-left, top-right, bottom-left, bottom-right). The phone finds them in its picture, so it knows which
 // office spot is under its crosshair, on any size of screen. A runner rug in the CFO's office; the conference table
 // itself (a thick walnut rim top and bottom, the white top, a dark laptop between a phone and a mug); a rug at the
-// entrance; a round tray with a plant on the dining table (made 4 cells wide for it) (2026-11-27). Any shape works:
-// the bands only have to be right across and down through the middle. (The three office windows were daytime
-// markers too, with hanging plants; back to plain panes like the conference room's on 2026-12-01: the phone also
-// reads the furniture now, see gm-user.html findScene.) The phone uses any 3 or more of these.
+// entrance; a round tray with a plant on the dining table (made 4 cells wide for it). Any shape works:
+// the bands only have to be right across and down through the middle. The phone also reads the furniture (see
+// gm-user.html findScene) and uses any 3 or more of these.
 const AIM_MARKS = [[80.5, 46], [288.5, 36], [22.5, 207], [320.5, 184.5]];
 const AIM_KIND = ['rug', 'table', 'rug', 'inlay'];
 const AIM_MOD = 3;   // pattern module across, office px: a rug is 9 modules (27 px) with its fringe; the inlay is 7 (21 px)
@@ -420,7 +418,7 @@ function hairMods(r, view, m) {
   if (m.hat && m.santa) SANTA_HAT[view].forEach((row, j) => { for (let i = 0; i < 12; i++) if (row[i] !== '.') s(j, i, row[i]); });
 }
 // Santa hat, over the hair ('c' = its colour, 'n' its shade, 'f' white fur): a fur brim, the tip flopped over to one
-// side (to the back in profile) with a pompom on the end (2026-12-15)
+// side (to the back in profile) with a pompom on the end
 const SANTA_HAT = {
   down: ['...ccccc....', '..ccccccccn.', '.cccccccccnn', '.fffffffffnn', '..........ff', '..........ff'],
   up: ['....ccccc...', '.ncccccccc..', 'nnccccccccc.', 'nnfffffffff.', 'ff..........', 'ff..........'],
@@ -435,7 +433,7 @@ function randomLook() {
   return { hair: pick(HAIRS), skin: irnd(0, 4), shirt: pick(SHIRTS), pants: pick(PANTS), style, beard: (style === 'short' || style === 'spiky') && chance(0.25) };
 }
 // build: 'tall' adds a row of height (head 1px higher), 'small' is a row shorter and a bit narrower, 'big' is tall and
-// broader: the torso and hips a pixel wider each side (front / back), a pixel of belly in profile (2026-12-10)
+// broader: the torso and hips a pixel wider each side (front / back), a pixel of belly in profile
 function buildMod(rows, m, row, front) {
   if (m.build === 'big') {
     rows = rows.map((r, j) => {
@@ -521,9 +519,9 @@ const TABLES = [
 ];
 for (const t of TABLES) blockRect(t.x0, t.y0, t.x1, t.y1);
 // the Christmas tree's spot: right of the office TV, tucked against the washroom's right wall at the top of the kitchen,
-// above the (shortened) counter (2026-12-08; was the bottom-right corner under the bar table). Only blocked while it's
+// above the (shortened) counter. Only blocked while it's
 // up: the kitchen is still reached past the island (x 30) and round its right side.
-// The 2026 holidays (2026-12-19). Eastern dates 'y-m-d', compared as numbers (keys aren't zero-padded: 2027-1-3).
+// The 2026 holidays. Eastern dates 'y-m-d', compared as numbers (keys aren't zero-padded: 2027-1-3).
 //   quiet:     few people in (2-4, the product seat empty) and elves working at the empty island desks
 //   deskElves: the days elves work at the desks (the quiet days, and Dec 22, the product seat's last day, on the live headcount)
 //   miceFrom:  the mice come out (and stay all Christmas Day): [day, Eastern hour]
@@ -570,9 +568,9 @@ for (const [l, r, role, preL, preR] of [[14, 18, 'intern', 'co-op', 'intern'], [
 // right wall desk: three buyers squeezed in, three monitors (top 2342, middle 2155, bottom 2210)
 [[10, 'buyer-14'], [12, 'buyer-12'], [14, 'buyer-13']].forEach(([y, code]) => deskSeats.push(addSeat(45, y, 'right', 'desk', { role: 'buyer', code })));
 // bar table: 2 stools, each with a monitor; the top one is a real work station, the second sits unused
-deskSeats.push(addSeat(46, 20, 'right', 'desk', { chair: '#3e3833', stool: true, role: 'buyer', code: 'bar-1' }));   // bar work station: a buyer (nobody regular since 2679 moved to buyer-7)
+deskSeats.push(addSeat(46, 20, 'right', 'desk', { chair: '#3e3833', stool: true, role: 'buyer', code: 'bar-1' }));   // bar work station: a buyer (nobody regular)
 addSeat(46, 22, 'right', 'desk', { chair: '#3e3833', stool: true });
-// Every island has 4 seats on each side (the left one since early Dec 2026, the others since 2026-12-15): rows 10, 12,
+// Every island has 4 seats on each side: rows 10, 12,
 // 14, 16, the 4th ones added last so the earlier seats keep their character ids (80000NN = deskSeats index). Four rows
 // fit an island's 7 by drawing them 14 px apart instead of 16 (dy: drawn this many px lower than the seat's cell; the
 // chairs nearly touch).
@@ -601,7 +599,7 @@ const LUNCH_SEATS = [
 // props: [kind, x, y, w, h] in cells. Pillars 1-2 and 2-3 are joined by thin shelf racks (people can't pass there)
 const PROPS = [
   ['storage', 6, 0, 1, 2],                                           // office 1: black storage unit, top-left corner against the left wall, doors facing right
-  ['silver', 45, 15, 3, 3],                                          // the secret QR art (was a silver storage unit) below the right-wall desks: see drawSecretArt_
+  ['silver', 45, 15, 3, 3],                                          // the secret QR art below the right-wall desks: see drawSecretArt_
   ['bookcase', 34, 27, 14, 1],                                       // white bookcases / cabinet storage along the bottom wall, fridge to right wall
   ['post', 11, 18, 1, 1], ['post', 21, 18, 1, 1], ['post', 31, 18, 1, 1], ['post', 41, 18, 1, 1],
   ['rack', 12, 18, 9, 1], ['rack', 22, 18, 9, 1],
@@ -610,7 +608,7 @@ const PROPS = [
 for (const [, x, y, w, h] of PROPS) blockRect(x, y, x + w - 1, y + h - 1);
 blockRect(12, 17, 30, 17);   // the shelf racks sit right against islands 1-2: no walking between them
 // Desks drawn wider than their cells (grow: the work islands and the wall banks): standing in the free cells along
-// those sides put people half inside the desk edge (2026-11-27), so they aren't floor. The chairs along there are
+// those sides put people half inside the desk edge, so they aren't floor. The chairs along there are
 // still reached from the aisle. And the QR art is drawn a little wider than its cells: nobody stands against its left side.
 for (const t of TABLES) if (t.grow) for (const [side, x] of [[0, t.x0 - 1], [1, t.x1 + 1]]) if (t.grow[side] > 0) for (let y = t.y0; y <= t.y1; y++) if (!isSeat[idx(x, y)]) block(x, y);
 blockRect(44, 15, 44, 17);
@@ -691,7 +689,7 @@ const ROLES = {
 // People we know, by seat code. uid = Phoenix user id (matches the Seats tab of the GM Office Activity sheet),
 // so their personalized lines come from their own activity. Several entries = they take turns at that seat.
 const KNOWN = {
-  // the execs have no Phoenix user id: made-up ones (2026-11-29), so their names can come from the feed too
+  // the execs have no Phoenix user id: made-up ones, so their names can come from the feed too
   'cfo': [{ uid: '0001' }], 'coo': [{ uid: '0002' }], 'ceo': [{ uid: '0003' }],   // looks from ROLES
   'product-1': [{ uid: 2372 }],   // product + tech (look and prowling come from ROLES.product)
   'cfo-team': [{ uid: 1642 }],   // CFO's team member; his "nto nto nto..." lives in the sheet's One-liners tab (look from ROLES.cfoteam)
@@ -705,7 +703,7 @@ const KNOWN = {
   'buyer-13': [{ uid: 2210, look: { hair: '#e3c26a', skin: 0, shirt: '#f5b48c', pants: '#3b5a96', style: 'bun' } }],   // "What's for lunch?" lives in the sheet's One-liners tab
   'buyer-18': [{ uid: 2350, dogOwner: true, look: { hair: '#8a5a32', skin: 0, shirt: '#2f9a8a', pants: '#2f3a5c', style: 'long' } }],   // the poodles' owner; bottom right of the right island
   'buyer-9': [{ uid: 2304, look: { hair: '#9aa4b0', skin: 0, shirt: '#1f1d24', pants: '#3b5a96', style: 'short' } }],   // right island, left side, 2nd from the top
-  'am-float-2': [{ uid: 2474, look: { hair: '#6b4a2a', skin: 0, shirt: '#5b6a95', pants: '#2f3a5c', style: 'short', build: 'tall', moustache: true } }],   // tall, brown hair, moustache; AM with no desk (2026-12-15, see amFloater2)
+  'am-float-2': [{ uid: 2474, look: { hair: '#6b4a2a', skin: 0, shirt: '#5b6a95', pants: '#2f3a5c', style: 'short', build: 'tall', moustache: true } }],   // tall, brown hair, moustache; AM with no desk (see amFloater2)
   'am-4': [{ uid: 2726, look: { hair: '#e3c26a', skin: 0, shirt: '#22b573', pants: '#3a3f55', style: 'short' } }],   // blonde, medium height; bottom of the left wall desk
   'am-2': [{ uid: 2104, look: { hair: '#6b4a2a', skin: 0, shirt: '#1f1d24', pants: '#3a3f55', style: 'short', build: 'tall' } }],   // brown hair, black shirt, tall
   'am-3': [{ uid: 2411, look: { hair: '#8a5a32', skin: 0, shirt: '#5b6a95', pants: '#2f3a5c', style: 'short', hat: '#2a2238', beanie: true } }],   // wears a beanie
@@ -719,20 +717,19 @@ const KNOWN = {
   'co-op-3': [{ uid: 2355, look: { hair: '#1a1a24', skin: 0, shirt: '#f3ecdf', pants: '#3a3f55', style: 'short' } }],   // black hair, white shirt
   'buyer-7': [{ uid: 2679, look: { hair: '#2a1a14', skin: 2, shirt: '#9a9ca3', pants: '#2a2238', style: 'short', goatee: true } }],
 };
-// Extra buttons on gm-user.html beyond walk / sit / talk, by user id. Only these ids get them (2026-10-07: nobody
-// else until their actions are defined). The page sends { t: 'act', a: id }; the leading screen plays it (doAction_).
+// Extra buttons on gm-user.html beyond walk / sit / talk, by user id. Only these ids get them. The page sends { t: 'act', a: id }; the leading screen plays it (doAction_).
 const ACTIONS = {
   2372: [{ id: 'stare', label: 'Stare', key: 'e', hint: 'stare' }],   // eyes pop (drawStare_)
   2210: [{ id: 'food', label: 'Food', key: 'e', hint: 'call a food delivery' }],   // the courier comes in with a bag (courierPending)
   2350: [{ id: 'dogs', label: 'Dogs', key: 'e', hint: 'call or send home the dogs', lines: ['I miss my dogs', 'Time for doggo nap time'] }],   // summon the poodles / send them home
 };
-// Characters with no user id (2026-11-27): anyone can take them over from gm-user.html by pointing the camera at
+// Characters with no user id: anyone can take them over from gm-user.html by pointing the camera at
 // the TV. Each gets a character id (never typed, never shown) so the relay and the office drive them like anyone:
 // 80000NN = the desk deskSeats[NN] when it has no user id, 8000099 = HR, 8100001 = the reindeer,
 // 81002NN = the poodles. The phone shows the name: from the feed when it has one (the poodles' real names are
 // there, under these ids), else the name here; desks are role + seat number. Looks can't be changed. Real people's names (anyone with a user id) are never in this file: gm-user.html
-// gets them from the feed (the sheet's Office Folks tab, 2026-11-29).
-const CHAR_NAMES = { hr: 'HR', 'bar-1': 'Bar buyer' };   // labels, not people's names ('bar-1' would read Buyer#1, like the island's buyer-1)   // the CFO / COO / CEO have made-up user ids now (0001-0003, see KNOWN): their names come from the feed
+// gets them from the feed (the sheet's Office Folks tab).
+const CHAR_NAMES = { hr: 'HR', 'bar-1': 'Bar buyer' };   // labels, not people's names ('bar-1' would read Buyer#1, like the island's buyer-1); the CFO / COO / CEO have made-up user ids (0001-0003, see KNOWN): their names come from the feed
 const CHAR_TAG = { am: 'AM', intern: 'Intern', buyer: 'Buyer' };
 const CHARS = {};
 deskSeats.forEach((st, i) => {
@@ -745,10 +742,10 @@ CHARS['8100001'] = { kind: 'reindeer', name: 'Reindeer' };
 CHARS['8100200'] = { kind: 'dog', k: 0, name: 'White poodle', coat: ['#f6f4ee', '#d4d0c6'] };      // the white poodle
 CHARS['8100201'] = { kind: 'dog', k: 1, name: 'Brown poodle', coat: ['#8a5a32', '#6b4126'] };   // the brown one
 CHARS['8100300'] = { kind: 'janitor', name: 'the janitor', look: { hair: '#9aa4b0', skin: 2, shirt: '#4f6d8f', pants: '#3a3f55', style: 'short', beard: true } };   // the night janitor
-['Green elf', 'Red elf', 'Blue elf', 'Green elf #2'].forEach((name, k) => { CHARS['81004' + String(k).padStart(2, '0')] = { kind: 'elf', k, name }; });   // the holiday elves (desk / cleanup crew, 2026-12-21)
-CHARS['8100500'] = { kind: 'santa', name: 'Santa', look: { hair: '#f2ebe0', skin: 0, shirt: '#d9302a', pants: '#d9302a', shoes: '#1a1214', style: 'short', beard: true, moustache: true, build: 'big', hat: '#d9302a', beanie: false, santa: true, sex: 'm' } };   // Santa himself (2026-12-21)
+['Green elf', 'Red elf', 'Blue elf', 'Green elf #2'].forEach((name, k) => { CHARS['81004' + String(k).padStart(2, '0')] = { kind: 'elf', k, name }; });   // the holiday elves (desk / cleanup crew)
+CHARS['8100500'] = { kind: 'santa', name: 'Santa', look: { hair: '#f2ebe0', skin: 0, shirt: '#d9302a', pants: '#d9302a', shoes: '#1a1214', style: 'short', beard: true, moustache: true, build: 'big', hat: '#d9302a', beanie: false, santa: true, sex: 'm' } };   // Santa himself
 const charOf_ = uid => CHARS[String(uid)] || null;
-// Santa hats handed out for Christmas, by user id (picked at random, 2026-12-15). Only on a look with no hat, and only until
+// Santa hats handed out for Christmas, by user id (picked at random). Only on a look with no hat, and only until
 // they save a look on gm-user.html: from then on it says whether they wear one (santa: true / false).
 // They go with the tree (XMAS_UP: December, or ?xmas=1): the rest of the year every Santa hat comes off, saved ones too.
 const SANTA_HATS = ['0001', '1425', '2679', '0003', '2694', '2103'];
@@ -845,7 +842,7 @@ const DEER_PAL = { A: '#d8bd8c', a: '#9c7c52', B: '#8b5a33', b: '#5e3b20', c: '#
 const REINDEER_LINES = ['Jingle jingle!', 'Merry Christmas!', 'Snort!', 'Happy holidays!', 'Has anyone seen Santa?', 'Anyone got a carrot?'];
 
 // ---------------------------------------------------------------- the Christmas elves (with the tree, office hours)  (cont.)
-// (the elves' sprites: the crew elves can be driven from gm-user.html, 2026-12-21)
+// (the elves' sprites: the crew elves can be driven from gm-user.html)
 const ELF_D_A = [
   '....W....',
   '....G....',

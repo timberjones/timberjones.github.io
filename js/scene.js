@@ -1,4 +1,4 @@
-'use strict'; (self.OFFICE_PARTS = self.OFFICE_PARTS || {}).scene = 'ec6534a9';
+'use strict'; (self.OFFICE_PARTS = self.OFFICE_PARTS || {}).scene = '396510e9';
 // GM Office: The room: furniture sprites, the static building layer, the surroundings, weather and sky, the desks and
 // their props (and the Christmas tinsel on them).
 
@@ -36,7 +36,7 @@ function buildSprites() {
     R(3, 19, 3, 3, '#f1e9d6'); R(10, 22, 3, 3, '#d9453b'); R(4, 25, 2, 2, '#3b6fd6');                         // mugs
   });
   // kitchen counter along the washroom's right wall (photo: light top, dark lower cabinets): microwave, sink, dish rack, toaster
-  // (one cell shorter at the top since 2026-12-08, to make room for the Christmas tree's presents: same bottom end, sink where it was)
+  // (one cell shorter at the top, to make room for the Christmas tree's presents)
   SPR.counterV = mk(8, 42, () => {
     R(0, 2, 8, 40, '#3e3833'); R(0, 2, 6, 38, '#d9cdb9'); R(0, 2, 6, 1, '#efe6d6'); R(6, 2, 2, 40, '#4a433d');
     for (const y of [14, 26, 38]) P(7, y, '#9aa4b0');
@@ -368,7 +368,7 @@ function drawTableRow(t, r) {   // one row of the table's cached sprite (rows so
 // One line of red and green tinsel, twisted like a rope, down the length of each desk bank (the three islands, the two
 // wall banks) and the bar table, at x = t.tinsel: the islands' clear centre strip, the wall banks' open strip beside the
 // monitors. Little bulbs along it blink on and off slowly, each on its own beat. The tinsel is baked into the table's
-// cached sprite; only the bulbs are drawn each frame (a few pixels per row). (2026-12-08)
+// cached sprite; only the bulbs are drawn each frame (a few pixels per row).
 const TINSEL_COLS = [['#d9302a', '#8e1c1c'], ['#2f8a46', '#1e6534']];   // [colour, its shade]
 const tinselSpan_ = t => [t.y0 * C8 + 2, t.y1 * C8 + 6];   // under the top edge's highlight, to just above the front edge
 const tinselOff_ = py => ((py / 3) | 0) % 2;   // the line wiggles a pixel side to side every 3 px
@@ -390,7 +390,7 @@ function tinselBulbs_(t) {   // [x, y, colour, beat offset], every 5 px, alterna
   return (t.bulbs = out);
 }
 // ...and one little decoration on each of the four posts along the shelf racks (x 11, 21, 31, 41), left to right: a
-// white star on a string, two candy canes, a green bow on a ribbon round the post, two candy canes (2026-12-08).
+// white star on a string, two candy canes, a green bow on a ribbon round the post, two candy canes.
 // [dx, dy] from the post's left edge / top; raw = no dark outline (the canes: an outline fills the gaps in their hooks).
 const POST_PAL = { R: '#d9302a', W: '#f7f2ea', w: '#c8ccd2', G: '#2f8a46', g: '#1e6534', s: '#e8e2d8' };
 const TWO_CANES = ['.WR.RW.', 'R.W.W.R', 'W.R.R.W', '..W.W..', '..R.R..', '..W.W..', '..R.R..', '..W.W..', '..R.R..', '..W.W..'];   // hooks facing out
@@ -611,8 +611,7 @@ function drawProp(p) {
   }
   drawPropRaw_(p);
 }
-// Secret QR where the silver storage unit used to be (3 x 3 cells under the right-wall desks), out only over lunch
-// (12-1 pm Eastern; the rest of the day a desk-coloured storage cabinet stands in exactly its spot): scan it to open the
+// Secret QR art (3 x 3 cells under the right-wall desks), out all day: scan it to open the
 // player page (gm-user.html, via the short link u.html). Styled after the qr.svg design (rounded modules, rounded eyes)
 // in the office colours, drawn from our own direct link as vector paths at the screen's resolution:
 //  - a module with no dark neighbours is a dot; one neighbour rounds the far side; two at a corner round the opposite
@@ -682,7 +681,7 @@ function drawSecretArt_() {
   const c = mctx;
   c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.imageSmoothingEnabled = false;
   c.fillStyle = 'rgba(40,20,8,0.28)'; c.fillRect(ox, oy + Math.round(scale), outer, outer);   // shadow (straight down: it's on the wall)
-  {   // the QR, all day (2026-11-27; it used to show only over lunch, a storage cabinet the rest of the day)
+  {   // the QR, all day
     c.fillStyle = QR_COL.frame; c.fillRect(ox, oy, outer, outer);                              // frame: desk-edge brown
     c.drawImage(secretArt_(size), x, y);
     const p = size / QR_ALL, blink = (TIME * 1.5 | 0) % 2;   // the eyes' standby lights, in step with the sleeping monitors

@@ -1,4 +1,4 @@
-'use strict'; (self.OFFICE_PARTS = self.OFFICE_PARTS || {}).visitors = '717b5d7a';
+'use strict'; (self.OFFICE_PARTS = self.OFFICE_PARTS || {}).visitors = '27bbb561';
 // GM Office: Who drops by: the extras registry (EXTRAS / extra_), the poodles, the Redash robots, food and water
 // delivery, the night janitor.
 
@@ -87,7 +87,7 @@ extra_({
 // a bare critter (an animal, an elf, a robot): where it is, which way it faces, its speech anchor
 const newCritter_ = () => ({ present: false, hidden: false, px: 0, py: 0, tx: -1, ty: -1, dir: 'right', walkT: 0, pose: 'stand', bubble: null, headX: 0, headTop: 0 });
 
-// ---------------------------------------------------------------- Redash is down: the robots (2026-12-23)
+// ---------------------------------------------------------------- Redash is down: the robots
 // The Redash Health Monitor (Apps Script, 24/7) judges three scorecards every 10 min: is Redash running queries, is the
 // replica in sync (weekdays 9-5 ET only, off on its Quiet Days), is the scheduler running. When any of them is red, a
 // small army of robots (grey metal, square-ish, heads on fire) storms in from the hallway and runs around the office
