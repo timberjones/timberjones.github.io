@@ -4,10 +4,9 @@ const fs = require('fs'), path = require('path'), zlib = require('zlib'), vm = r
 const here = __dirname;
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const cv = html.match(/\/\/ @cv-begin[^\n]*\n([\s\S]*?)\/\/ @cv-end/)[1];
-// the layout straight from gm-office.html's @shared code (as gm-user.html loads it)
-const office = fs.readFileSync(path.join(path.dirname(process.argv[2]), 'gm-office.html'), 'utf8');
-const shared = [...office.matchAll(/\/\/ @shared-begin[^\n]*\n([\s\S]*?)\/\/ @shared-end/g)].map(m => m[1]).join('\n');
-const sctx = { URLSearchParams, location: { search: '' }, console, Math, Date, setTimeout, navigator: { userAgent: '' }, localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} } };
+// the layout straight from the office's js/core.js (as gm-user.html loads it)
+const shared = fs.readFileSync(path.join(path.dirname(process.argv[2]), 'js', 'core.js'), 'utf8');
+const sctx = { self: {}, URLSearchParams, location: { search: '' }, console, Math, Date, setTimeout, navigator: { userAgent: '' }, localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} } };
 vm.createContext(sctx);
 vm.runInContext(shared + ';globalThis.__L = { AIM_MARKS, AIM_KIND, AIM_MOD, AIM_MOD_Y, GX, GY, C8 };', sctx);
 const L = sctx.__L;

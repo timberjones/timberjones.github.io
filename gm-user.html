@@ -214,8 +214,8 @@
 // with the arrow keys or the on-screen d-pad, and dress them up. Everything goes through the GM Office relay
 // (relay/, a Cloudflare Worker) to every open gm-office.html. Close this page (or leave it in the background for a
 // minute) and your character goes back to its routine, or walks out if it isn't in today.
-// The people sprites and the office layout come straight from gm-office.html (the code between its @shared
-// markers), so this page always draws and walks exactly like the office does.
+// The people sprites and the office layout come from the office's own js/core.js (gm-office.html loads it too),
+// so this page always draws and walks exactly like the office does.
 const RELAY_PARAM = new URLSearchParams(location.search).get('relay');   // ?relay= for testing against a local relay (kept in the address)
 const RELAY_URL = RELAY_PARAM || 'wss://gm-office-relay.tj-c25.workers.dev/ws';
 const SID = Math.random().toString(36).slice(2, 12);   // this tab: if it reconnects, the relay knows it's still us (not a second person)
@@ -226,13 +226,13 @@ const $ = id => document.getElementById(id);
 const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 
 // ---- the office's own people + layout code
-async function loadShared() {
-  const html = await (await fetch('gm-office.html', { cache: 'no-cache' })).text();
-  const parts = [...html.matchAll(/\/\/ @shared-begin[^\n]*\n([\s\S]*?)\/\/ @shared-end/g)].map(m => m[1]);
-  if (parts.length < 4) throw new Error('shared code not found in gm-office.html');
-  const el = document.createElement('script');
-  el.textContent = parts.join('\n');
-  document.head.appendChild(el);   // classic script: its consts (SEATS, bfs, buildFrames, KNOWN ...) become globals
+function loadShared() {   // a classic script: its consts (SEATS, bfs, buildFrames, KNOWN ...) become globals
+  return new Promise((ok, fail) => {
+    const el = document.createElement('script');
+    el.src = 'js/core.js?v=134c2200';   // the version stamp: tools/stamp.py keeps it up to date
+    el.onload = ok; el.onerror = () => fail(new Error("couldn't load js/core.js"));
+    document.head.appendChild(el);
+  });
 }
 
 // ---- who you are
